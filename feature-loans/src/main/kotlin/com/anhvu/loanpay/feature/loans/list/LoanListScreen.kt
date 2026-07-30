@@ -35,6 +35,7 @@ import com.anhvu.loanpay.domain.model.LoanStatus
 import com.anhvu.loanpay.featurekit.components.FreshnessBanner
 import com.anhvu.loanpay.featurekit.components.OfflineBanner
 import com.anhvu.loanpay.featurekit.components.StateContainer
+import com.anhvu.loanpay.featurekit.components.SyncBadge
 import com.anhvu.loanpay.featurekit.theme.LoanPayTheme
 
 /**
@@ -61,8 +62,15 @@ fun LoanListScreen(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
         ) {
             Text(text = "Loans", style = MaterialTheme.typography.headlineSmall)
-            TextButton(onClick = onApply, modifier = Modifier.testTag("apply_button")) {
-                Text("Apply")
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                SyncBadge(
+                    pendingCount = state.pendingSyncCount,
+                    failedCount = state.failedSyncCount,
+                    onRetry = { onAction(LoanListAction.RetryFailedSync) },
+                )
+                TextButton(onClick = onApply, modifier = Modifier.testTag("apply_button")) {
+                    Text("Apply")
+                }
             }
         }
         if (state.search.enabled) {

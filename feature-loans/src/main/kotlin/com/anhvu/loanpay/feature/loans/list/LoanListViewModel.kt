@@ -18,6 +18,7 @@ import com.anhvu.loanpay.domain.model.PortfolioSummary
 import com.anhvu.loanpay.domain.money.Money
 import com.anhvu.loanpay.domain.outbox.Outbox
 import com.anhvu.loanpay.domain.outbox.OutboxPayload
+import com.anhvu.loanpay.domain.outbox.OutboxState
 import com.anhvu.loanpay.domain.repository.LoanRepository
 import com.anhvu.loanpay.domain.repository.LoanSnapshots
 import com.anhvu.loanpay.domain.retry.RetryPolicy
@@ -34,6 +35,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Semaphore
@@ -83,6 +85,7 @@ class LoanListViewModel
             observeSearchFlag()
             observeQuery()
             observeConnectivity()
+            observeOutbox()
             loadInitial()
         }
 
@@ -101,6 +104,7 @@ class LoanListViewModel
                     mutableState.update { it.copy(search = it.search.copy(active = action.active)) }
                 is LoanListAction.SuggestionSelected -> onQueryChanged(action.suggestion)
                 is LoanListAction.RequestCallback -> requestCallback(action.loanId)
+                LoanListAction.RetryFailedSync -> retryFailedSync()
             }
         }
 
@@ -212,6 +216,33 @@ class LoanListViewModel
                 connectivity.isOnline.collect { online ->
                     mutableState.update { it.copy(isOffline = !online) }
                 }
+            }
+        }
+
+        private fun observeOutbox() {
+            viewModelScope.launch {
+                outbox.operations().collect { operations ->
+                    mutableState.update {
+                        it.copy(
+                            pendingSyncCount =
+                                operations.count {
+                                    it.state == OutboxState.PENDING || it.state == OutboxState.IN_FLIGHT
+                                },
+                            failedSyncCount = operations.count { it.state == OutboxState.FAILED },
+                        )
+                    }
+                }
+            }
+        }
+
+        private fun retryFailedSync() {
+            viewModelScope.launch {
+                outbox
+                    .operations()
+                    .first()
+                    .filter { it.state == OutboxState.FAILED }
+                    .forEach { outbox.retry(it.id) }
+                outbox.drain()
             }
         }
 

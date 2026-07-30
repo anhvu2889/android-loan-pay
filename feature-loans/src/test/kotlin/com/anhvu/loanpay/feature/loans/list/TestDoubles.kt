@@ -166,6 +166,9 @@ class TestFlagProvider : FeatureFlagProvider {
 
 class RecordingOutbox : Outbox {
     val enqueued = mutableListOf<OutboxPayload>()
+    val operationsFlow = MutableStateFlow<List<OutboxOperation>>(emptyList())
+    val retried = mutableListOf<OutboxOperationId>()
+    var drains = 0
 
     override suspend fun enqueue(payload: OutboxPayload): OutboxOperation {
         enqueued += payload
@@ -179,14 +182,31 @@ class RecordingOutbox : Outbox {
         )
     }
 
-    override fun operations(): Flow<List<OutboxOperation>> = MutableStateFlow(emptyList())
+    override fun operations(): Flow<List<OutboxOperation>> = operationsFlow
 
-    override suspend fun retry(id: OutboxOperationId) = Unit
+    override suspend fun retry(id: OutboxOperationId) {
+        retried += id
+    }
 
-    override suspend fun drain() = Unit
+    override suspend fun drain() {
+        drains++
+    }
 
     override suspend fun clear() = Unit
 }
+
+fun outboxOperation(
+    id: String,
+    state: OutboxState,
+): OutboxOperation =
+    OutboxOperation(
+        id = OutboxOperationId(id),
+        payload = OutboxPayload.SupportCallbackRequest(topic = "billing", phoneNumber = "+15551234567"),
+        idempotencyKey = IdempotencyKey("key-$id"),
+        state = state,
+        attempts = 0,
+        createdAt = Instant.EPOCH,
+    )
 
 object NoOpLogger : AppLogger {
     override fun debug(

@@ -21,6 +21,9 @@ data class LoanListUiState(
     val search: SearchUiState = SearchUiState(),
     /** From the connectivity monitor — drives the offline banner. */
     val isOffline: Boolean = false,
+    /** Outbox visibility: operations waiting to sync / failed after retries. */
+    val pendingSyncCount: Int = 0,
+    val failedSyncCount: Int = 0,
 )
 
 sealed interface LoanListContent {
