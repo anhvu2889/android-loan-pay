@@ -15,8 +15,8 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.rememberNavController
-import com.anhvu.loanpay.feature.loans.LoanListRoute
 import com.anhvu.loanpay.featurekit.contracts.FeatureEntry
+import com.anhvu.loanpay.featurekit.contracts.HomeRoute
 
 /**
  * ARCH: the entire app-level UI wiring. The NavHost's content is the sum of
@@ -33,7 +33,7 @@ fun AppShell(
         Box(modifier = Modifier.fillMaxSize().padding(innerPadding)) {
             NavHost(
                 navController = navController,
-                startDestination = LoanListRoute,
+                startDestination = HomeRoute,
             ) {
                 entries.forEach { entry ->
                     entry.registerRoutes(this, navController)
