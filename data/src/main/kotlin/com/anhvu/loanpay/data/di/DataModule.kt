@@ -1,6 +1,8 @@
 package com.anhvu.loanpay.data.di
 
 import com.anhvu.loanpay.data.analytics.ConsoleAnalytics
+import com.anhvu.loanpay.data.cache.SwrLoanRepository
+import com.anhvu.loanpay.data.connectivity.AndroidConnectivityMonitor
 import com.anhvu.loanpay.data.fake.FakeAuthRepository
 import com.anhvu.loanpay.data.fake.FakeLoanApplicationRepository
 import com.anhvu.loanpay.data.fake.FakeLoanRepository
@@ -11,12 +13,14 @@ import com.anhvu.loanpay.data.outbox.InMemoryOutbox
 import com.anhvu.loanpay.data.security.KeystoreSessionStore
 import com.anhvu.loanpay.data.session.SessionManager
 import com.anhvu.loanpay.domain.analytics.AnalyticsClient
+import com.anhvu.loanpay.domain.connectivity.ConnectivityMonitor
 import com.anhvu.loanpay.domain.flags.FeatureFlagProvider
 import com.anhvu.loanpay.domain.logging.AppLogger
 import com.anhvu.loanpay.domain.outbox.Outbox
 import com.anhvu.loanpay.domain.repository.AuthRepository
 import com.anhvu.loanpay.domain.repository.LoanApplicationRepository
 import com.anhvu.loanpay.domain.repository.LoanRepository
+import com.anhvu.loanpay.domain.repository.LoanSnapshots
 import com.anhvu.loanpay.domain.repository.PaymentRepository
 import com.anhvu.loanpay.domain.repository.SessionStore
 import com.anhvu.loanpay.domain.session.SessionController
@@ -32,6 +36,9 @@ import dagger.hilt.components.SingletonComponent
  */
 @Module
 @InstallIn(SingletonComponent::class)
+// A Hilt module IS a list of bindings; counting them as "functions" measures
+// the object graph's size, not this class's complexity.
+@Suppress("TooManyFunctions")
 internal abstract class DataModule {
     @Binds
     abstract fun bindLoanRepository(impl: FakeLoanRepository): LoanRepository
@@ -62,4 +69,10 @@ internal abstract class DataModule {
 
     @Binds
     abstract fun bindSessionController(impl: SessionManager): SessionController
+
+    @Binds
+    abstract fun bindLoanSnapshots(impl: SwrLoanRepository): LoanSnapshots
+
+    @Binds
+    abstract fun bindConnectivityMonitor(impl: AndroidConnectivityMonitor): ConnectivityMonitor
 }
