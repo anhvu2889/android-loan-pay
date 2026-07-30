@@ -4,29 +4,28 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Text
-import androidx.compose.ui.Modifier
+import com.anhvu.loanpay.featurekit.contracts.FeatureEntry
 import com.anhvu.loanpay.featurekit.theme.LoanPayTheme
 import dagger.hilt.android.AndroidEntryPoint
+import javax.inject.Inject
 
 @AndroidEntryPoint
 class MainActivity : ComponentActivity() {
+    // KOTLIN: @JvmSuppressWildcards because Dagger's Set<FeatureEntry> and
+    // Kotlin's variance-decorated Set<? extends FeatureEntry> are different
+    // types at the JVM boundary — without it, injection fails to resolve.
+    @Inject
+    lateinit var entries: Set<@JvmSuppressWildcards FeatureEntry>
+
+    @Inject
+    lateinit var debugShell: DebugShell
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         setContent {
             LoanPayTheme {
-                Scaffold(modifier = Modifier.fillMaxSize()) { innerPadding ->
-                    // Placeholder shell — the NavHost assembled from FeatureEntry
-                    // registrations replaces this once the first feature lands.
-                    Text(
-                        text = "LoanPay",
-                        modifier = Modifier.padding(innerPadding),
-                    )
-                }
+                AppShell(entries = entries, debugShell = debugShell)
             }
         }
     }

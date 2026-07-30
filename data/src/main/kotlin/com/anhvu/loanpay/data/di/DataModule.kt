@@ -7,9 +7,11 @@ import com.anhvu.loanpay.data.fake.FakeLoanRepository
 import com.anhvu.loanpay.data.fake.FakePaymentRepository
 import com.anhvu.loanpay.data.flags.DataStoreFeatureFlagProvider
 import com.anhvu.loanpay.data.logging.LogcatLogger
+import com.anhvu.loanpay.data.outbox.InMemoryOutbox
 import com.anhvu.loanpay.domain.analytics.AnalyticsClient
 import com.anhvu.loanpay.domain.flags.FeatureFlagProvider
 import com.anhvu.loanpay.domain.logging.AppLogger
+import com.anhvu.loanpay.domain.outbox.Outbox
 import com.anhvu.loanpay.domain.repository.AuthRepository
 import com.anhvu.loanpay.domain.repository.LoanApplicationRepository
 import com.anhvu.loanpay.domain.repository.LoanRepository
@@ -47,4 +49,7 @@ internal abstract class DataModule {
 
     @Binds
     abstract fun bindAnalytics(impl: ConsoleAnalytics): AnalyticsClient
+
+    @Binds
+    abstract fun bindOutbox(impl: InMemoryOutbox): Outbox
 }
