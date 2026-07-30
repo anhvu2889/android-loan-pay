@@ -1,5 +1,6 @@
 package com.anhvu.loanpay
 
+import android.content.Intent
 import android.os.Bundle
 import android.view.WindowManager
 import androidx.activity.compose.setContent
@@ -30,14 +31,28 @@ class MainActivity : FragmentActivity() {
     @Inject
     lateinit var sessionController: SessionController
 
+    @Inject
+    lateinit var deepLinkRouter: DeepLinkRouter
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         setContent {
             LoanPayTheme {
-                AppShell(entries = entries, debugShell = debugShell)
+                AppShell(entries = entries, debugShell = debugShell, deepLinkRouter = deepLinkRouter)
             }
         }
+        dispatchDeepLink(intent)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        dispatchDeepLink(intent)
+    }
+
+    private fun dispatchDeepLink(intent: Intent?) {
+        val raw = intent?.dataString ?: return
+        lifecycleScope.launch { deepLinkRouter.handle(raw) }
     }
 
     override fun onResume() {

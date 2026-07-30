@@ -15,7 +15,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
-import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.rememberNavController
@@ -33,10 +33,26 @@ import com.anhvu.loanpay.featurekit.contracts.LoginRoute
 fun AppShell(
     entries: Set<FeatureEntry>,
     debugShell: DebugShell,
+    deepLinkRouter: DeepLinkRouter,
 ) {
     val navController = rememberNavController()
     val sessionViewModel: AppSessionViewModel = hiltViewModel()
     val session by sessionViewModel.sessionState.collectAsStateWithLifecycle()
+
+    // Deep links that may navigate NOW (public, or auth already active).
+    // WHY: base first, destination second — the declared base route sits
+    // under the leaf, so back from a deep-linked detail lands somewhere sane
+    // instead of exiting the app. Outside an active session the base is NOT
+    // built (it would put the loan list under a public screen without auth);
+    // the leaf floats over the login gate and back returns there.
+    LaunchedEffect(Unit) {
+        deepLinkRouter.intents.collect { intent ->
+            if (session == SessionState.ACTIVE) {
+                navController.navigate(intent.baseRoute) { launchSingleTop = true }
+            }
+            navController.navigate(intent.route)
+        }
+    }
 
     // WHY: auth is a NAVIGATION concern, driven by session state. Losing the
     // session (logout, inactivity timeout) yanks the whole stack down to the
