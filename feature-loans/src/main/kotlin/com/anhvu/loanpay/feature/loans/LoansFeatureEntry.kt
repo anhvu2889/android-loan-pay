@@ -1,7 +1,7 @@
 package com.anhvu.loanpay.feature.loans
 
 import androidx.compose.runtime.getValue
-import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavGraphBuilder
 import androidx.navigation.NavHostController
@@ -9,10 +9,12 @@ import androidx.navigation.compose.composable
 import androidx.navigation.toRoute
 import com.anhvu.loanpay.feature.loans.apply.ApplicationFormScreen
 import com.anhvu.loanpay.feature.loans.apply.ApplicationFormViewModel
+import com.anhvu.loanpay.feature.loans.deeplink.LoansDeepLinkHandler
 import com.anhvu.loanpay.feature.loans.detail.LoanDetailScreen
 import com.anhvu.loanpay.feature.loans.detail.LoanDetailViewModel
 import com.anhvu.loanpay.feature.loans.list.LoanListScreen
 import com.anhvu.loanpay.feature.loans.list.LoanListViewModel
+import com.anhvu.loanpay.featurekit.contracts.DeepLinkHandler
 import com.anhvu.loanpay.featurekit.contracts.FeatureEntry
 import com.anhvu.loanpay.featurekit.contracts.HomeRoute
 import com.anhvu.loanpay.featurekit.contracts.PaymentRoute
@@ -25,8 +27,12 @@ import javax.inject.Inject
  */
 class LoansFeatureEntry
     @Inject
-    constructor() : FeatureEntry {
+    constructor(
+        loansDeepLinkHandler: LoansDeepLinkHandler,
+    ) : FeatureEntry {
         override val featureId: String = "loans"
+
+        override val deepLinkHandler: DeepLinkHandler = loansDeepLinkHandler
 
         override fun registerRoutes(
             builder: NavGraphBuilder,

@@ -1,13 +1,15 @@
 package com.anhvu.loanpay.feature.payment
 
 import androidx.compose.runtime.getValue
-import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavGraphBuilder
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.composable
+import com.anhvu.loanpay.feature.payment.deeplink.PaymentDeepLinkHandler
 import com.anhvu.loanpay.feature.payment.flow.PaymentScreen
 import com.anhvu.loanpay.feature.payment.flow.PaymentViewModel
+import com.anhvu.loanpay.featurekit.contracts.DeepLinkHandler
 import com.anhvu.loanpay.featurekit.contracts.FeatureEntry
 import com.anhvu.loanpay.featurekit.contracts.HomeRoute
 import com.anhvu.loanpay.featurekit.contracts.PaymentRoute
@@ -15,8 +17,12 @@ import javax.inject.Inject
 
 class PaymentFeatureEntry
     @Inject
-    constructor() : FeatureEntry {
+    constructor(
+        paymentDeepLinkHandler: PaymentDeepLinkHandler,
+    ) : FeatureEntry {
         override val featureId: String = "payment"
+
+        override val deepLinkHandler: DeepLinkHandler = paymentDeepLinkHandler
 
         override fun registerRoutes(
             builder: NavGraphBuilder,
