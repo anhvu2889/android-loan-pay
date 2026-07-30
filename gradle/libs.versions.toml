@@ -16,7 +16,9 @@ coroutines = "1.11.0"
 serializationJson = "1.11.0"
 retrofit = "3.0.0"
 okhttp = "5.4.0"
-coil = "3.5.0"
+# 3.5.0 is compiled against kotlin-stdlib 2.4, unreadable by the AGP-bundled
+# Kotlin 2.2 compiler; 3.4.0 is the newest release on a compatible stdlib.
+coil = "3.4.0"
 work = "2.11.2"
 datastore = "1.2.1"
 biometric = "1.1.0"

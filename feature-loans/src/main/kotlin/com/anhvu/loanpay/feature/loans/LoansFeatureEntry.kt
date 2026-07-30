@@ -6,6 +6,10 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavGraphBuilder
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.composable
+import com.anhvu.loanpay.feature.loans.apply.ApplicationFormScreen
+import com.anhvu.loanpay.feature.loans.apply.ApplicationFormViewModel
+import com.anhvu.loanpay.feature.loans.detail.LoanDetailScreen
+import com.anhvu.loanpay.feature.loans.detail.LoanDetailViewModel
 import com.anhvu.loanpay.feature.loans.list.LoanListScreen
 import com.anhvu.loanpay.feature.loans.list.LoanListViewModel
 import com.anhvu.loanpay.featurekit.contracts.FeatureEntry
@@ -36,7 +40,28 @@ class LoansFeatureEntry
                 LoanListScreen(
                     state = state,
                     onAction = viewModel::onAction,
-                    onOpenLoan = { /* Detail navigation lands with the detail screen. */ },
+                    onOpenLoan = { id -> navController.navigate(LoanDetailRoute(loanId = id.value)) },
+                    onApply = { navController.navigate(LoanApplicationRoute) },
+                )
+            }
+
+            builder.composable<LoanDetailRoute> {
+                val viewModel: LoanDetailViewModel = hiltViewModel()
+                val state by viewModel.state.collectAsStateWithLifecycle()
+                LoanDetailScreen(
+                    state = state,
+                    onRetry = viewModel::retry,
+                    onPay = { /* Payment navigation lands with the payment feature. */ },
+                )
+            }
+
+            builder.composable<LoanApplicationRoute> {
+                val viewModel: ApplicationFormViewModel = hiltViewModel()
+                val state by viewModel.state.collectAsStateWithLifecycle()
+                ApplicationFormScreen(
+                    state = state,
+                    onAction = viewModel::onAction,
+                    onSubmitted = { navController.popBackStack() },
                 )
             }
         }
