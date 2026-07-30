@@ -9,6 +9,7 @@ import com.anhvu.loanpay.domain.model.Page
 import com.anhvu.loanpay.domain.money.Money
 import com.anhvu.loanpay.domain.outbox.OutboxPayload
 import com.anhvu.loanpay.domain.retry.RetryPolicy
+import com.anhvu.loanpay.featurekit.components.Freshness
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.test.advanceTimeBy
@@ -26,16 +27,21 @@ class LoanListViewModelTest {
     val mainDispatcher = MainDispatcherRule()
 
     private val repository = TestLoanRepository()
+    private val snapshots = TestLoanSnapshots(repository)
+    private val connectivity = TestConnectivity()
     private val outbox = RecordingOutbox()
     private val flags = TestFlagProvider()
 
     private fun viewModel() =
         LoanListViewModel(
             loanRepository = repository,
+            loanSnapshots = snapshots,
+            connectivity = connectivity,
             outbox = outbox,
             flagProvider = flags,
             logger = NoOpLogger,
             retryPolicy = RetryPolicy(backoffMillis = listOf(500L, 1_000L)),
+            clock = fixedTestClock,
         )
 
     private fun seedTwoPages() {
@@ -239,6 +245,59 @@ class LoanListViewModelTest {
 
             val payload = outbox.enqueued.single() as OutboxPayload.SupportCallbackRequest
             assertTrue(payload.topic.contains("loan-2"))
+        }
+
+    @Test
+    fun `cache hit renders stale immediately, network refresh replaces it as fresh`() =
+        runTest(mainDispatcher.dispatcher) {
+            seedTwoPages()
+            // Cached 7 minutes before the fixed test clock's "now".
+            snapshots.cachedFirstPage =
+                repository.pages.getValue(0) to fixedTestClock.now().minusSeconds(7 * 60)
+            repository.loansDelayMillis = 300
+            val vm = viewModel()
+
+            runCurrent()
+            // The cached page is on screen BEFORE the network round-trip ends…
+            val stale = vm.state.value.content as LoanListContent.Loaded
+            assertEquals(Freshness.Stale(updatedMinutesAgo = 7), stale.freshness)
+
+            advanceUntilIdle()
+            // …and the refresh silently replaces it as fresh.
+            val fresh = vm.state.value.content as LoanListContent.Loaded
+            assertEquals(Freshness.Fresh, fresh.freshness)
+        }
+
+    @Test
+    fun `network failure with a cache serves stale instead of an error`() =
+        runTest(mainDispatcher.dispatcher) {
+            seedTwoPages()
+            snapshots.cachedFirstPage =
+                repository.pages.getValue(0) to fixedTestClock.now().minusSeconds(120)
+            repository.alwaysFailWith = DomainError.Offline
+            val vm = viewModel()
+
+            advanceUntilIdle()
+
+            // Stale data beats an error screen; no retry loop ran because the
+            // flow completed instead of throwing.
+            val loaded = vm.state.value.content as LoanListContent.Loaded
+            assertEquals(Freshness.Stale(updatedMinutesAgo = 2), loaded.freshness)
+            assertEquals(1, repository.loansCalls.size)
+        }
+
+    @Test
+    fun `connectivity loss raises the offline flag`() =
+        runTest(mainDispatcher.dispatcher) {
+            seedTwoPages()
+            val vm = viewModel()
+            advanceUntilIdle()
+            assertEquals(false, vm.state.value.isOffline)
+
+            connectivity.online.value = false
+            advanceUntilIdle()
+
+            assertEquals(true, vm.state.value.isOffline)
         }
 
     @Test

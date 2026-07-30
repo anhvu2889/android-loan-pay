@@ -17,6 +17,7 @@ import com.anhvu.loanpay.domain.payment.IdempotencyKeyGenerator
 import com.anhvu.loanpay.domain.payment.PaymentContext
 import com.anhvu.loanpay.domain.payment.PaymentRequest
 import com.anhvu.loanpay.domain.repository.LoanRepository
+import com.anhvu.loanpay.domain.repository.LoanSnapshots
 import com.anhvu.loanpay.domain.repository.PaymentRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Job
@@ -46,6 +47,7 @@ class PaymentViewModel
     constructor(
         savedStateHandle: SavedStateHandle,
         private val loanRepository: LoanRepository,
+        private val loanSnapshots: LoanSnapshots,
         private val paymentRepository: PaymentRepository,
         private val keyGenerator: IdempotencyKeyGenerator,
         private val flagProvider: FeatureFlagProvider,
@@ -147,6 +149,10 @@ class PaymentViewModel
                         // FINTECH: cleared on success — the next payment is a NEW
                         // attempt and must get a new key.
                         idempotencyKey = null
+                        // FINTECH: money moved, so every cached balance is now a
+                        // lie — invalidate before the user can navigate back to
+                        // a stale loan list.
+                        loanSnapshots.invalidate()
                         analytics.track(AnalyticsEvent.PaymentSucceeded)
                         mutableState.value = PaymentState.Success(receipt)
                     } catch (error: DomainError) {

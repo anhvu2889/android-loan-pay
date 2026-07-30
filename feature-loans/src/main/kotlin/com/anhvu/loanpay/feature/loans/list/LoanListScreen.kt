@@ -32,6 +32,8 @@ import androidx.compose.ui.tooling.preview.PreviewParameter
 import androidx.compose.ui.unit.dp
 import com.anhvu.loanpay.domain.model.LoanId
 import com.anhvu.loanpay.domain.model.LoanStatus
+import com.anhvu.loanpay.featurekit.components.FreshnessBanner
+import com.anhvu.loanpay.featurekit.components.OfflineBanner
 import com.anhvu.loanpay.featurekit.components.StateContainer
 import com.anhvu.loanpay.featurekit.theme.LoanPayTheme
 
@@ -70,6 +72,8 @@ fun LoanListScreen(
                 onOpenLoan = onOpenLoan,
             )
         }
+        OfflineBanner(isOffline = state.isOffline)
+        (state.content as? LoanListContent.Loaded)?.let { FreshnessBanner(freshness = it.freshness) }
         when (val content = state.content) {
             LoanListContent.Loading -> LoanListSkeleton()
             is LoanListContent.Error ->

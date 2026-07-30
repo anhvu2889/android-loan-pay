@@ -2,6 +2,8 @@ package com.anhvu.loanpay.feature.loans.list
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.anhvu.loanpay.domain.cache.Origin
+import com.anhvu.loanpay.domain.connectivity.ConnectivityMonitor
 import com.anhvu.loanpay.domain.error.DomainError
 import com.anhvu.loanpay.domain.flags.FeatureFlag
 import com.anhvu.loanpay.domain.flags.FeatureFlagProvider
@@ -17,7 +19,10 @@ import com.anhvu.loanpay.domain.money.Money
 import com.anhvu.loanpay.domain.outbox.Outbox
 import com.anhvu.loanpay.domain.outbox.OutboxPayload
 import com.anhvu.loanpay.domain.repository.LoanRepository
+import com.anhvu.loanpay.domain.repository.LoanSnapshots
 import com.anhvu.loanpay.domain.retry.RetryPolicy
+import com.anhvu.loanpay.domain.time.AppClock
+import com.anhvu.loanpay.featurekit.components.Freshness
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.Job
@@ -33,6 +38,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
+import java.time.Duration
 import java.util.Currency
 import javax.inject.Inject
 import kotlin.coroutines.cancellation.CancellationException
@@ -46,15 +52,18 @@ import kotlin.coroutines.cancellation.CancellationException
  * by hand.
  */
 @HiltViewModel
-@Suppress("TooManyFunctions")
+@Suppress("TooManyFunctions", "LongParameterList")
 class LoanListViewModel
     @Inject
     constructor(
         private val loanRepository: LoanRepository,
+        private val loanSnapshots: LoanSnapshots,
+        private val connectivity: ConnectivityMonitor,
         private val outbox: Outbox,
         private val flagProvider: FeatureFlagProvider,
         private val logger: AppLogger,
         private val retryPolicy: RetryPolicy,
+        private val clock: AppClock,
     ) : ViewModel() {
         private val mutableState = MutableStateFlow(LoanListUiState())
         val state: StateFlow<LoanListUiState> = mutableState
@@ -73,6 +82,7 @@ class LoanListViewModel
         init {
             observeSearchFlag()
             observeQuery()
+            observeConnectivity()
             loadInitial()
         }
 
@@ -99,30 +109,36 @@ class LoanListViewModel
             mutableState.update { it.copy(content = LoanListContent.Loading) }
             initialJob =
                 viewModelScope.launch {
-                    try {
-                        val page = loadFirstPageWithRetry()
-                        applyFirstPage(page)
-                    } catch (error: DomainError) {
-                        mutableState.update { it.copy(content = LoanListContent.Error(error)) }
-                    }
+                    loadFirstPageWithRetry()
                 }
         }
 
         /**
-         * FINTECH: auto-retry applies to THIS read-only call and nowhere else.
-         * The schedule ([RetryPolicy]) is injected so tests assert the exact
-         * backoff on a virtual clock; retries stop the moment the error is
-         * non-retryable, and cancellation aborts the loop for free because
-         * delay() is a suspension point.
+         * The stale-while-revalidate read: a cache hit renders immediately
+         * (marked Stale with its age), then the network emission replaces it
+         * as Fresh.
+         *
+         * FINTECH: auto-retry applies to THIS read-only path and nowhere else,
+         * and only when there was NOTHING to show — the snapshot flow throws
+         * exclusively on a cache-miss + network-failure. The schedule
+         * ([RetryPolicy]) is injected so tests assert the exact backoff on a
+         * virtual clock; cancellation aborts the loop for free because delay()
+         * is a suspension point.
          */
-        private suspend fun loadFirstPageWithRetry(): Page<Loan> {
+        private suspend fun loadFirstPageWithRetry() {
             var attempt = 0
             while (true) {
                 try {
-                    return loanRepository.loans(PageRequest.first)
+                    loanSnapshots.firstPage().collect { snapshot ->
+                        applyFirstPage(snapshot.value, snapshot.origin)
+                    }
+                    return
                 } catch (error: DomainError) {
                     val backoff = retryPolicy.backoffMillis.getOrNull(attempt)
-                    if (!error.isRetryable || backoff == null) throw error
+                    if (!error.isRetryable || backoff == null) {
+                        mutableState.update { it.copy(content = LoanListContent.Error(error)) }
+                        return
+                    }
                     logger.warn(
                         LogCategory.NETWORK,
                         "initial load failed (${error.javaClass.simpleName}), retry in ${backoff}ms",
@@ -143,10 +159,12 @@ class LoanListViewModel
                         // WHY: refresh RESETS pagination — page 0 replaces the whole
                         // list and the dedupe guard forgets previous pages, otherwise
                         // "refresh then scroll" would skip page 1 forever.
-                        val page = loanRepository.loans(PageRequest.first)
-                        applyFirstPage(page)
+                        loanSnapshots.firstPage().collect { snapshot ->
+                            applyFirstPage(snapshot.value, snapshot.origin)
+                        }
                     } catch (error: DomainError) {
                         logger.warn(LogCategory.NETWORK, "refresh failed: ${error.javaClass.simpleName}")
+                    } finally {
                         mutableState.update { state ->
                             val current = state.content as? LoanListContent.Loaded ?: return@update state
                             state.copy(content = current.copy(isRefreshing = false))
@@ -155,24 +173,46 @@ class LoanListViewModel
                 }
         }
 
-        private fun applyFirstPage(page: Page<Loan>) {
+        private fun applyFirstPage(
+            page: Page<Loan>,
+            origin: Origin,
+        ) {
             loadedPages = mutableSetOf(0)
             nextPage = 1
             if (page.items.isEmpty()) {
                 mutableState.update { it.copy(content = LoanListContent.Empty) }
                 return
             }
-            mutableState.update {
-                it.copy(
+            val freshness =
+                when (origin) {
+                    is Origin.Cache ->
+                        Freshness.Stale(
+                            updatedMinutesAgo = Duration.between(origin.storedAt, clock.now()).toMinutes(),
+                        )
+                    Origin.Network -> Freshness.Fresh
+                }
+            mutableState.update { state ->
+                val refreshing = (state.content as? LoanListContent.Loaded)?.isRefreshing ?: false
+                state.copy(
                     content =
                         LoanListContent.Loaded(
                             sections = page.items.toSections(),
                             summary = SummaryUiState.Loading,
                             endReached = page.isLast,
+                            freshness = freshness,
+                            isRefreshing = refreshing && freshness !is Freshness.Fresh,
                         ),
                 )
             }
             loadSummary(page.items.map { it.id })
+        }
+
+        private fun observeConnectivity() {
+            viewModelScope.launch {
+                connectivity.isOnline.collect { online ->
+                    mutableState.update { it.copy(isOffline = !online) }
+                }
+            }
         }
 
         private fun loadNextPage() {

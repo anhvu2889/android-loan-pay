@@ -2,6 +2,7 @@ package com.anhvu.loanpay.data.security
 
 import android.content.Context
 import android.util.Base64
+import com.anhvu.loanpay.data.cache.LoanCache
 import com.anhvu.loanpay.domain.outbox.Outbox
 import com.anhvu.loanpay.domain.repository.SessionStore
 import com.anhvu.loanpay.domain.repository.SessionToken
@@ -28,6 +29,7 @@ class KeystoreSessionStore
         @ApplicationContext context: Context,
         private val cipher: KeystoreCipher,
         private val outbox: Outbox,
+        private val loanCache: LoanCache,
     ) : SessionStore {
         private val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         private val tokenFlow = MutableStateFlow(readToken())
@@ -51,10 +53,11 @@ class KeystoreSessionStore
         }
 
         override suspend fun clearAll() {
-            // FINTECH: the logout sweep. Token AND queued outbox operations
-            // belong to the departing user. (The read cache joins this sweep in
-            // the caching layer — one call site, every tier.)
+            // FINTECH: the logout sweep — token, cached loans (PII) and queued
+            // outbox operations all belong to the departing user, wiped in one
+            // call so no call site can forget a tier.
             clearToken()
+            loanCache.clear()
             outbox.clear()
         }
 

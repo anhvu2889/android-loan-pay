@@ -5,6 +5,9 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.preferencesDataStoreFile
+import com.anhvu.loanpay.data.cache.FileLoanCache
+import com.anhvu.loanpay.data.cache.LoanCache
+import com.anhvu.loanpay.data.cache.TwoTierLoanCache
 import com.anhvu.loanpay.data.session.SessionPolicy
 import com.anhvu.loanpay.domain.payment.IdempotencyKey
 import com.anhvu.loanpay.domain.payment.IdempotencyKeyGenerator
@@ -53,4 +56,9 @@ internal object DataProvidersModule {
     @Provides
     @Singleton
     fun provideSessionPolicy(): SessionPolicy = SessionPolicy.default
+
+    /** Two-tier assembly: memory in front, the file as the cold-start source. */
+    @Provides
+    @Singleton
+    fun provideLoanCache(persistent: FileLoanCache): LoanCache = TwoTierLoanCache(persistent)
 }

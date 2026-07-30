@@ -24,6 +24,7 @@ import androidx.compose.ui.unit.dp
 import coil3.compose.SubcomposeAsyncImage
 import com.anhvu.loanpay.domain.model.Loan
 import com.anhvu.loanpay.featurekit.components.AmountText
+import com.anhvu.loanpay.featurekit.components.FreshnessBanner
 import com.anhvu.loanpay.featurekit.components.PrimaryButton
 import com.anhvu.loanpay.featurekit.components.ShimmerBlock
 import com.anhvu.loanpay.featurekit.components.StateContainer
@@ -52,12 +53,14 @@ fun LoanDetailScreen(
         is LoanDetailUiState.Error ->
             StateContainer(error = state.error, onRetry = onRetry, modifier = modifier) {}
         is LoanDetailUiState.Loaded ->
-            DetailContent(
-                loan = state.loan,
-                today = state.today,
-                onPay = onPay,
-                modifier = modifier,
-            )
+            Column(modifier = modifier.fillMaxSize()) {
+                FreshnessBanner(freshness = state.freshness)
+                DetailContent(
+                    loan = state.loan,
+                    today = state.today,
+                    onPay = onPay,
+                )
+            }
     }
 }
 
