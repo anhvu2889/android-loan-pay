@@ -17,6 +17,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -49,8 +50,19 @@ fun LoanListScreen(
     onAction: (LoanListAction) -> Unit,
     onOpenLoan: (LoanId) -> Unit,
     modifier: Modifier = Modifier,
+    onApply: () -> Unit = {},
 ) {
     Column(modifier = modifier.fillMaxSize()) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+        ) {
+            Text(text = "Loans", style = MaterialTheme.typography.headlineSmall)
+            TextButton(onClick = onApply, modifier = Modifier.testTag("apply_button")) {
+                Text("Apply")
+            }
+        }
         if (state.search.enabled) {
             LoanSearchBar(
                 search = state.search,
