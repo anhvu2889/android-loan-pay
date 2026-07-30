@@ -23,4 +23,7 @@ interface FeatureEntry {
 
     /** Optional contribution to the DEBUG-only debug menu. */
     val debugMenuSection: DebugMenuSection? get() = null
+
+    /** Optional deep-link handler; its prefix is registered with the dispatcher. */
+    val deepLinkHandler: DeepLinkHandler? get() = null
 }
