@@ -2,7 +2,11 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
 
+    <!-- FINTECH: allowBackup stays true only for now — backup rules will be
+         tightened alongside the security layer so tokens and cached loan data
+         (PII) never leave the device via auto-backup. -->
     <application
+        android:name=".LoanPayApp"
         android:allowBackup="true"
         android:dataExtractionRules="@xml/data_extraction_rules"
         android:fullBackupContent="@xml/backup_rules"
