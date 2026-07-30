@@ -1,16 +1,23 @@
 package com.anhvu.loanpay
 
 import android.os.Bundle
-import androidx.activity.ComponentActivity
+import android.view.WindowManager
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.fragment.app.FragmentActivity
+import androidx.lifecycle.lifecycleScope
+import com.anhvu.loanpay.domain.session.SessionController
 import com.anhvu.loanpay.featurekit.contracts.FeatureEntry
 import com.anhvu.loanpay.featurekit.theme.LoanPayTheme
 import dagger.hilt.android.AndroidEntryPoint
+import kotlinx.coroutines.launch
 import javax.inject.Inject
 
+// KOTLIN: FragmentActivity (not ComponentActivity) because BiometricPrompt is
+// fragment-hosted; Compose is unaffected — FragmentActivity IS a
+// ComponentActivity.
 @AndroidEntryPoint
-class MainActivity : ComponentActivity() {
+class MainActivity : FragmentActivity() {
     // KOTLIN: @JvmSuppressWildcards because Dagger's Set<FeatureEntry> and
     // Kotlin's variance-decorated Set<? extends FeatureEntry> are different
     // types at the JVM boundary — without it, injection fails to resolve.
@@ -20,6 +27,9 @@ class MainActivity : ComponentActivity() {
     @Inject
     lateinit var debugShell: DebugShell
 
+    @Inject
+    lateinit var sessionController: SessionController
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
@@ -28,5 +38,32 @@ class MainActivity : ComponentActivity() {
                 AppShell(entries = entries, debugShell = debugShell)
             }
         }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+    }
+
+    override fun onPause() {
+        // FINTECH: FLAG_SECURE while backgrounded — the recents-switcher
+        // snapshot is taken as the activity pauses, so setting the flag here
+        // (and clearing it on resume) blanks the app card without disabling
+        // screenshots during active use. // VS-IOS: iOS redacts CONTENT
+        // (scenePhase + privacySensitive) while Android blanks the WINDOW —
+        // redaction keeps context visible and needs per-view opt-in; the flag
+        // is coarse but cannot miss a view.
+        window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        super.onPause()
+    }
+
+    override fun onStart() {
+        super.onStart()
+        lifecycleScope.launch { sessionController.appForegrounded() }
+    }
+
+    override fun onStop() {
+        sessionController.appBackgrounded()
+        super.onStop()
     }
 }

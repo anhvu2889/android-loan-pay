@@ -9,19 +9,25 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SmallFloatingActionButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
+import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.rememberNavController
+import com.anhvu.loanpay.domain.session.SessionState
 import com.anhvu.loanpay.featurekit.contracts.FeatureEntry
 import com.anhvu.loanpay.featurekit.contracts.HomeRoute
+import com.anhvu.loanpay.featurekit.contracts.LoginRoute
 
 /**
  * ARCH: the entire app-level UI wiring. The NavHost's content is the sum of
  * FeatureEntry registrations — this file changes when a NEW KIND of shell
- * concern appears, never when a feature adds a screen.
+ * concern appears (like the auth gate), never when a feature adds a screen.
  */
 @Composable
 fun AppShell(
@@ -29,11 +35,36 @@ fun AppShell(
     debugShell: DebugShell,
 ) {
     val navController = rememberNavController()
+    val sessionViewModel: AppSessionViewModel = hiltViewModel()
+    val session by sessionViewModel.sessionState.collectAsStateWithLifecycle()
+
+    // WHY: auth is a NAVIGATION concern, driven by session state. Losing the
+    // session (logout, inactivity timeout) yanks the whole stack down to the
+    // login gate; becoming ACTIVE resumes the pending destination — consumed
+    // exactly once — or lands home.
+    LaunchedEffect(session) {
+        when (session) {
+            SessionState.LOGGED_OUT, SessionState.LOCKED -> {
+                navController.navigate(LoginRoute) {
+                    popUpTo(HomeRoute) { inclusive = true }
+                    launchSingleTop = true
+                }
+            }
+            SessionState.ACTIVE -> {
+                val destination = sessionViewModel.consumePendingDestination() ?: HomeRoute
+                navController.navigate(destination) {
+                    popUpTo(LoginRoute) { inclusive = true }
+                    launchSingleTop = true
+                }
+            }
+        }
+    }
+
     Scaffold(modifier = Modifier.fillMaxSize()) { innerPadding ->
         Box(modifier = Modifier.fillMaxSize().padding(innerPadding)) {
             NavHost(
                 navController = navController,
-                startDestination = HomeRoute,
+                startDestination = LoginRoute,
             ) {
                 entries.forEach { entry ->
                     entry.registerRoutes(this, navController)
