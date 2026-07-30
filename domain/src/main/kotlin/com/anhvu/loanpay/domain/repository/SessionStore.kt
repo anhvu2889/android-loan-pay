@@ -14,6 +14,12 @@ interface SessionStore {
     suspend fun save(token: SessionToken)
 
     /**
+     * Drops the token only — used by the inactivity timeout, where the
+     * SESSION is over but the device is still the user's (cache stays).
+     */
+    suspend fun clearToken()
+
+    /**
      * The single logout sweep.
      * FINTECH: logout is a DATA-DESTRUCTION event, not a navigation event —
      * token, cached loans (PII) and queued outbox operations all belong to
