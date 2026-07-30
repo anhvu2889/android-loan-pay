@@ -1,0 +1,50 @@
+package com.anhvu.loanpay.data.di
+
+import com.anhvu.loanpay.data.analytics.ConsoleAnalytics
+import com.anhvu.loanpay.data.fake.FakeAuthRepository
+import com.anhvu.loanpay.data.fake.FakeLoanApplicationRepository
+import com.anhvu.loanpay.data.fake.FakeLoanRepository
+import com.anhvu.loanpay.data.fake.FakePaymentRepository
+import com.anhvu.loanpay.data.flags.DataStoreFeatureFlagProvider
+import com.anhvu.loanpay.data.logging.LogcatLogger
+import com.anhvu.loanpay.domain.analytics.AnalyticsClient
+import com.anhvu.loanpay.domain.flags.FeatureFlagProvider
+import com.anhvu.loanpay.domain.logging.AppLogger
+import com.anhvu.loanpay.domain.repository.AuthRepository
+import com.anhvu.loanpay.domain.repository.LoanApplicationRepository
+import com.anhvu.loanpay.domain.repository.LoanRepository
+import com.anhvu.loanpay.domain.repository.PaymentRepository
+import dagger.Binds
+import dagger.Module
+import dagger.hilt.InstallIn
+import dagger.hilt.components.SingletonComponent
+
+/**
+ * ARCH: the fake backend is the RUNTIME DEFAULT, not a test double — the app
+ * boots against it, demos run on it, and the Retrofit implementations slot in
+ * later behind the same interfaces via the debug menu's environment switch.
+ */
+@Module
+@InstallIn(SingletonComponent::class)
+internal abstract class DataModule {
+    @Binds
+    abstract fun bindLoanRepository(impl: FakeLoanRepository): LoanRepository
+
+    @Binds
+    abstract fun bindPaymentRepository(impl: FakePaymentRepository): PaymentRepository
+
+    @Binds
+    abstract fun bindAuthRepository(impl: FakeAuthRepository): AuthRepository
+
+    @Binds
+    abstract fun bindLoanApplicationRepository(impl: FakeLoanApplicationRepository): LoanApplicationRepository
+
+    @Binds
+    abstract fun bindFeatureFlagProvider(impl: DataStoreFeatureFlagProvider): FeatureFlagProvider
+
+    @Binds
+    abstract fun bindLogger(impl: LogcatLogger): AppLogger
+
+    @Binds
+    abstract fun bindAnalytics(impl: ConsoleAnalytics): AnalyticsClient
+}
