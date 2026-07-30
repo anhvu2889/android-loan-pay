@@ -6,6 +6,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavGraphBuilder
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.composable
+import androidx.navigation.toRoute
 import com.anhvu.loanpay.feature.loans.apply.ApplicationFormScreen
 import com.anhvu.loanpay.feature.loans.apply.ApplicationFormViewModel
 import com.anhvu.loanpay.feature.loans.detail.LoanDetailScreen
@@ -13,6 +14,8 @@ import com.anhvu.loanpay.feature.loans.detail.LoanDetailViewModel
 import com.anhvu.loanpay.feature.loans.list.LoanListScreen
 import com.anhvu.loanpay.feature.loans.list.LoanListViewModel
 import com.anhvu.loanpay.featurekit.contracts.FeatureEntry
+import com.anhvu.loanpay.featurekit.contracts.HomeRoute
+import com.anhvu.loanpay.featurekit.contracts.PaymentRoute
 import javax.inject.Inject
 
 /**
@@ -29,7 +32,7 @@ class LoansFeatureEntry
             builder: NavGraphBuilder,
             navController: NavHostController,
         ) {
-            builder.composable<LoanListRoute> {
+            builder.composable<HomeRoute> {
                 val viewModel: LoanListViewModel = hiltViewModel()
                 // KOTLIN: collectAsStateWithLifecycle stops collection when the
                 // screen leaves STARTED — a backgrounded app stops observing
@@ -45,13 +48,16 @@ class LoansFeatureEntry
                 )
             }
 
-            builder.composable<LoanDetailRoute> {
+            builder.composable<LoanDetailRoute> { entry ->
                 val viewModel: LoanDetailViewModel = hiltViewModel()
                 val state by viewModel.state.collectAsStateWithLifecycle()
+                val route = entry.toRoute<LoanDetailRoute>()
                 LoanDetailScreen(
                     state = state,
                     onRetry = viewModel::retry,
-                    onPay = { /* Payment navigation lands with the payment feature. */ },
+                    // ARCH: navigation to another feature goes through the
+                    // PaymentRoute CONTRACT — loans never imports payment code.
+                    onPay = { navController.navigate(PaymentRoute(loanId = route.loanId)) },
                 )
             }
 
