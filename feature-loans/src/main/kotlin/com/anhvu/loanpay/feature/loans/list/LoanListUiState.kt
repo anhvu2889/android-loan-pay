@@ -4,6 +4,7 @@ import com.anhvu.loanpay.domain.error.DomainError
 import com.anhvu.loanpay.domain.model.Loan
 import com.anhvu.loanpay.domain.model.LoanStatus
 import com.anhvu.loanpay.domain.model.PortfolioSummary
+import com.anhvu.loanpay.featurekit.components.Freshness
 
 /**
  * The one observable truth of the loan-list screen.
@@ -18,6 +19,8 @@ import com.anhvu.loanpay.domain.model.PortfolioSummary
 data class LoanListUiState(
     val content: LoanListContent = LoanListContent.Loading,
     val search: SearchUiState = SearchUiState(),
+    /** From the connectivity monitor — drives the offline banner. */
+    val isOffline: Boolean = false,
 )
 
 sealed interface LoanListContent {
@@ -36,6 +39,8 @@ sealed interface LoanListContent {
         val isRefreshing: Boolean = false,
         val isLoadingMore: Boolean = false,
         val endReached: Boolean = false,
+        /** Cache-served content is Stale until the background refresh lands. */
+        val freshness: Freshness = Freshness.Fresh,
     ) : LoanListContent
 }
 

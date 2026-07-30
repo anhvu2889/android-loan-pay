@@ -1,5 +1,8 @@
 package com.anhvu.loanpay.feature.loans.list
 
+import com.anhvu.loanpay.domain.cache.Origin
+import com.anhvu.loanpay.domain.cache.Snapshot
+import com.anhvu.loanpay.domain.connectivity.ConnectivityMonitor
 import com.anhvu.loanpay.domain.error.DomainError
 import com.anhvu.loanpay.domain.flags.FeatureFlag
 import com.anhvu.loanpay.domain.flags.FeatureFlagProvider
@@ -18,9 +21,12 @@ import com.anhvu.loanpay.domain.outbox.OutboxPayload
 import com.anhvu.loanpay.domain.outbox.OutboxState
 import com.anhvu.loanpay.domain.payment.IdempotencyKey
 import com.anhvu.loanpay.domain.repository.LoanRepository
+import com.anhvu.loanpay.domain.repository.LoanSnapshots
+import com.anhvu.loanpay.domain.time.AppClock
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import java.time.Instant
@@ -96,6 +102,47 @@ class TestLoanRepository : LoanRepository {
         return searchResults
     }
 }
+
+/**
+ * SWR double sharing the scripted network repository, so call-count and
+ * retry assertions keep pointing at one place.
+ */
+class TestLoanSnapshots(
+    private val repository: TestLoanRepository,
+) : LoanSnapshots {
+    var cachedFirstPage: Pair<Page<Loan>, Instant>? = null
+    var invalidations = 0
+        private set
+
+    override fun firstPage(): Flow<Snapshot<Page<Loan>>> =
+        flow {
+            val cached = cachedFirstPage
+            if (cached != null) emit(Snapshot(cached.first, Origin.Cache(cached.second)))
+            try {
+                val fresh = repository.loans(PageRequest.first)
+                emit(Snapshot(fresh, Origin.Network))
+            } catch (error: DomainError) {
+                if (cached == null) throw error
+            }
+        }
+
+    override fun loan(id: LoanId): Flow<Snapshot<Loan>> =
+        flow {
+            emit(Snapshot(repository.loan(id), Origin.Network))
+        }
+
+    override suspend fun invalidate() {
+        invalidations++
+    }
+}
+
+class TestConnectivity : ConnectivityMonitor {
+    val online = MutableStateFlow(true)
+
+    override val isOnline: Flow<Boolean> = online
+}
+
+val fixedTestClock: AppClock = AppClock { Instant.parse("2026-07-30T12:00:00Z") }
 
 class TestFlagProvider : FeatureFlagProvider {
     private val flags = MutableStateFlow(FeatureFlag.entries.associateWith { it.defaultValue })
