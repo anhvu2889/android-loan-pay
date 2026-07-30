@@ -28,6 +28,11 @@ naming:
     ignoreAnnotated: ['Composable']
 
 style:
+  ReturnCount:
+    # Early-return guard clauses (validation, parsing) are the house style;
+    # the rule still catches genuinely branchy bodies.
+    max: 3
+    excludeGuardClauses: true
   MagicNumber:
     active: false
   MaxLineLength:
