@@ -10,3 +10,11 @@ import kotlinx.serialization.Serializable
  */
 @Serializable
 object LoanListRoute
+
+@Serializable
+data class LoanDetailRoute(
+    val loanId: String,
+)
+
+@Serializable
+object LoanApplicationRoute
