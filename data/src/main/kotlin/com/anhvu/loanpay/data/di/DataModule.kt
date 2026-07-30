@@ -9,7 +9,13 @@ import com.anhvu.loanpay.data.fake.FakeLoanRepository
 import com.anhvu.loanpay.data.fake.FakePaymentRepository
 import com.anhvu.loanpay.data.flags.DataStoreFeatureFlagProvider
 import com.anhvu.loanpay.data.logging.LogcatLogger
-import com.anhvu.loanpay.data.outbox.InMemoryOutbox
+import com.anhvu.loanpay.data.outbox.FakeOutboxDelivery
+import com.anhvu.loanpay.data.outbox.FileOutboxStorage
+import com.anhvu.loanpay.data.outbox.OutboxDelivery
+import com.anhvu.loanpay.data.outbox.OutboxStorage
+import com.anhvu.loanpay.data.outbox.OutboxWorkScheduler
+import com.anhvu.loanpay.data.outbox.PersistentOutbox
+import com.anhvu.loanpay.data.outbox.WorkManagerOutboxScheduler
 import com.anhvu.loanpay.data.security.KeystoreSessionStore
 import com.anhvu.loanpay.data.session.SessionManager
 import com.anhvu.loanpay.domain.analytics.AnalyticsClient
@@ -62,7 +68,16 @@ internal abstract class DataModule {
     abstract fun bindAnalytics(impl: ConsoleAnalytics): AnalyticsClient
 
     @Binds
-    abstract fun bindOutbox(impl: InMemoryOutbox): Outbox
+    abstract fun bindOutbox(impl: PersistentOutbox): Outbox
+
+    @Binds
+    abstract fun bindOutboxStorage(impl: FileOutboxStorage): OutboxStorage
+
+    @Binds
+    abstract fun bindOutboxDelivery(impl: FakeOutboxDelivery): OutboxDelivery
+
+    @Binds
+    abstract fun bindOutboxWorkScheduler(impl: WorkManagerOutboxScheduler): OutboxWorkScheduler
 
     @Binds
     abstract fun bindSessionStore(impl: KeystoreSessionStore): SessionStore
