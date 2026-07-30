@@ -1,0 +1,34 @@
+# Overrides on top of detekt's default ruleset (buildUponDefaultConfig = true).
+# WHY: the two size rules below are the architectural guardrails — a ViewModel
+# that outgrows LargeClass or a composable that outgrows LongMethod is a signal
+# the screen needs splitting, not a formatting nit.
+complexity:
+  LargeClass:
+    active: true
+    threshold: 600
+  LongMethod:
+    active: true
+    # Compose screens are single long functions by design; the threshold is set
+    # to catch genuinely unreadable bodies, not idiomatic screen composables.
+    threshold: 120
+  LongParameterList:
+    active: true
+    functionThreshold: 8
+    constructorThreshold: 8
+    # Composables legitimately take many value+lambda parameters because they
+    # receive VALUES, never ViewModels.
+    ignoreAnnotated: ['Composable']
+
+naming:
+  FunctionNaming:
+    # Composables are PascalCase by convention.
+    ignoreAnnotated: ['Composable']
+
+style:
+  MagicNumber:
+    active: false
+  MaxLineLength:
+    # ktlint owns formatting; detekt owns design smells.
+    active: false
+  UnusedPrivateMember:
+    ignoreAnnotated: ['Preview']
