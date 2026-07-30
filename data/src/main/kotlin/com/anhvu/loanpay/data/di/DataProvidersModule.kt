@@ -7,6 +7,7 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.preferencesDataStoreFile
 import com.anhvu.loanpay.domain.payment.IdempotencyKey
 import com.anhvu.loanpay.domain.payment.IdempotencyKeyGenerator
+import com.anhvu.loanpay.domain.retry.RetryPolicy
 import com.anhvu.loanpay.domain.time.AppClock
 import dagger.Module
 import dagger.Provides
@@ -43,4 +44,8 @@ internal object DataProvidersModule {
     @Singleton
     fun provideIdempotencyKeyGenerator(): IdempotencyKeyGenerator =
         IdempotencyKeyGenerator { IdempotencyKey(UUID.randomUUID().toString()) }
+
+    @Provides
+    @Singleton
+    fun provideRetryPolicy(): RetryPolicy = RetryPolicy.initialLoad
 }
