@@ -5,6 +5,7 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.preferencesDataStoreFile
+import com.anhvu.loanpay.data.session.SessionPolicy
 import com.anhvu.loanpay.domain.payment.IdempotencyKey
 import com.anhvu.loanpay.domain.payment.IdempotencyKeyGenerator
 import com.anhvu.loanpay.domain.retry.RetryPolicy
@@ -48,4 +49,8 @@ internal object DataProvidersModule {
     @Provides
     @Singleton
     fun provideRetryPolicy(): RetryPolicy = RetryPolicy.initialLoad
+
+    @Provides
+    @Singleton
+    fun provideSessionPolicy(): SessionPolicy = SessionPolicy.default
 }

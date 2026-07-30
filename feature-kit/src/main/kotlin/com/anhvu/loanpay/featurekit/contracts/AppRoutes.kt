@@ -13,6 +13,9 @@ import kotlinx.serialization.Serializable
 object HomeRoute
 
 @Serializable
+object LoginRoute
+
+@Serializable
 data class PaymentRoute(
     val loanId: String,
 )
