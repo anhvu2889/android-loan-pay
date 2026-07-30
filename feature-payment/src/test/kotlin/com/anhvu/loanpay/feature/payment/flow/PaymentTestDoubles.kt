@@ -2,6 +2,7 @@ package com.anhvu.loanpay.feature.payment.flow
 
 import com.anhvu.loanpay.domain.analytics.AnalyticsClient
 import com.anhvu.loanpay.domain.analytics.AnalyticsEvent
+import com.anhvu.loanpay.domain.cache.Snapshot
 import com.anhvu.loanpay.domain.error.DomainError
 import com.anhvu.loanpay.domain.flags.FeatureFlag
 import com.anhvu.loanpay.domain.flags.FeatureFlagProvider
@@ -22,10 +23,12 @@ import com.anhvu.loanpay.domain.payment.IdempotencyKeyGenerator
 import com.anhvu.loanpay.domain.payment.PaymentReceipt
 import com.anhvu.loanpay.domain.payment.PaymentRequest
 import com.anhvu.loanpay.domain.repository.LoanRepository
+import com.anhvu.loanpay.domain.repository.LoanSnapshots
 import com.anhvu.loanpay.domain.repository.PaymentRepository
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import java.time.Instant
@@ -104,6 +107,19 @@ class ScriptedPaymentRepository : PaymentRepository {
             amount = request.amount,
             paidAt = Instant.EPOCH,
         )
+    }
+}
+
+class RecordingLoanSnapshots : LoanSnapshots {
+    var invalidations = 0
+        private set
+
+    override fun firstPage(): Flow<Snapshot<Page<Loan>>> = emptyFlow()
+
+    override fun loan(id: LoanId): Flow<Snapshot<Loan>> = emptyFlow()
+
+    override suspend fun invalidate() {
+        invalidations++
     }
 }
 

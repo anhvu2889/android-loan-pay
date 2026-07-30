@@ -22,6 +22,7 @@ class PaymentViewModelTest {
     val mainDispatcher = MainDispatcherRule()
 
     private val loanRepository = ScriptedLoanRepository()
+    private val loanSnapshots = RecordingLoanSnapshots()
     private val paymentRepository = ScriptedPaymentRepository()
     private val keyGenerator = SequenceKeyGenerator()
     private val flags = PaymentTestFlags()
@@ -31,6 +32,7 @@ class PaymentViewModelTest {
         PaymentViewModel(
             savedStateHandle = SavedStateHandle(mapOf("loanId" to "loan-001")),
             loanRepository = loanRepository,
+            loanSnapshots = loanSnapshots,
             paymentRepository = paymentRepository,
             keyGenerator = keyGenerator,
             flagProvider = flags,
@@ -253,6 +255,24 @@ class PaymentViewModelTest {
                 ),
                 analytics.events,
             )
+        }
+
+    @Test
+    fun `success invalidates the loans cache, failure does not`() =
+        runTest(mainDispatcher.dispatcher) {
+            paymentRepository.submitFailures += DomainError.Timeout
+            val vm = viewModel()
+            advanceUntilIdle()
+
+            vm.onAction(PaymentAction.Pay)
+            advanceUntilIdle()
+            // Failed payment: cached balances are still true.
+            assertEquals(0, loanSnapshots.invalidations)
+
+            vm.onAction(PaymentAction.Pay)
+            advanceUntilIdle()
+            // Money moved: every cached balance is now a lie.
+            assertEquals(1, loanSnapshots.invalidations)
         }
 
     @Test
