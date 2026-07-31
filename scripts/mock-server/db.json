@@ -1,0 +1,95 @@
+{
+  "loans": [
+    {
+      "id": "loan-001",
+      "customerName": "Amara Okafor",
+      "deviceModel": "Samsung Galaxy A15",
+      "deviceImageUrl": "https://picsum.photos/seed/loan1/200/200",
+      "currency": "USD",
+      "principal": "299.99",
+      "outstanding": "149.99",
+      "status": "ACTIVE",
+      "startDate": "2026-01-15",
+      "installments": [
+        { "index": 1, "dueDate": "2026-02-15", "amount": "50.00", "status": "PAID", "paidOn": "2026-02-14" },
+        { "index": 2, "dueDate": "2026-03-15", "amount": "50.00", "status": "PAID", "paidOn": "2026-03-15" },
+        { "index": 3, "dueDate": "2026-04-15", "amount": "49.99", "status": "PAID", "paidOn": "2026-04-12" },
+        { "index": 4, "dueDate": "2026-08-15", "amount": "50.00", "status": "DUE", "paidOn": null },
+        { "index": 5, "dueDate": "2026-09-15", "amount": "50.00", "status": "UPCOMING", "paidOn": null },
+        { "index": 6, "dueDate": "2026-10-15", "amount": "50.00", "status": "UPCOMING", "paidOn": null }
+      ]
+    },
+    {
+      "id": "loan-002",
+      "customerName": "Binh Tran",
+      "deviceModel": "Xiaomi Redmi Note 13",
+      "deviceImageUrl": "https://picsum.photos/seed/loan2/200/200",
+      "currency": "USD",
+      "principal": "219.99",
+      "outstanding": "146.66",
+      "status": "OVERDUE",
+      "startDate": "2026-02-01",
+      "installments": [
+        { "index": 1, "dueDate": "2026-03-01", "amount": "73.33", "status": "PAID", "paidOn": "2026-03-01" },
+        { "index": 2, "dueDate": "2026-06-01", "amount": "73.33", "status": "OVERDUE", "paidOn": null },
+        { "index": 3, "dueDate": "2026-09-01", "amount": "73.33", "status": "UPCOMING", "paidOn": null }
+      ]
+    },
+    {
+      "id": "loan-003",
+      "customerName": "Fatima Diallo",
+      "deviceModel": "Tecno Spark 20",
+      "deviceImageUrl": "https://picsum.photos/seed/loan3/200/200",
+      "currency": "USD",
+      "principal": "159.99",
+      "outstanding": "0.00",
+      "status": "PAID_OFF",
+      "startDate": "2025-10-01",
+      "installments": [
+        { "index": 1, "dueDate": "2025-11-01", "amount": "53.33", "status": "PAID", "paidOn": "2025-10-30" },
+        { "index": 2, "dueDate": "2025-12-01", "amount": "53.33", "status": "PAID", "paidOn": "2025-12-01" },
+        { "index": 3, "dueDate": "2026-01-01", "amount": "53.33", "status": "PAID", "paidOn": "2025-12-28" }
+      ]
+    },
+    {
+      "id": "loan-004",
+      "customerName": "Kofi Mensah",
+      "deviceModel": "Infinix Hot 40",
+      "deviceImageUrl": "https://picsum.photos/seed/loan4/200/200",
+      "currency": "USD",
+      "principal": "189.99",
+      "outstanding": "189.99",
+      "status": "DEFAULTED",
+      "startDate": "2025-12-01",
+      "installments": [
+        { "index": 1, "dueDate": "2026-01-01", "amount": "63.33", "status": "OVERDUE", "paidOn": null },
+        { "index": 2, "dueDate": "2026-02-01", "amount": "63.33", "status": "OVERDUE", "paidOn": null },
+        { "index": 3, "dueDate": "2026-03-01", "amount": "63.33", "status": "OVERDUE", "paidOn": null }
+      ]
+    },
+    {
+      "id": "loan-005",
+      "customerName": "Linh Pham",
+      "deviceModel": "Nokia G42",
+      "deviceImageUrl": "https://picsum.photos/seed/loan5/200/200",
+      "currency": "USD",
+      "principal": "249.99",
+      "outstanding": "166.66",
+      "status": "ACTIVE",
+      "startDate": "2026-05-01",
+      "installments": [
+        { "index": 1, "dueDate": "2026-06-01", "amount": "83.33", "status": "PAID", "paidOn": "2026-06-01" },
+        { "index": 2, "dueDate": "2026-08-01", "amount": "83.33", "status": "DUE", "paidOn": null },
+        { "index": 3, "dueDate": "2026-09-01", "amount": "83.33", "status": "UPCOMING", "paidOn": null }
+      ]
+    }
+  ],
+  "paymentMethods": [
+    { "id": "pm-1", "label": "Visa card", "kind": "CARD", "lastFourDigits": "4242" },
+    { "id": "pm-2", "label": "Bank transfer", "kind": "BANK_ACCOUNT", "lastFourDigits": "8801" },
+    { "id": "pm-3", "label": "Mobile wallet", "kind": "MOBILE_WALLET", "lastFourDigits": null }
+  ],
+  "payments": [],
+  "applications": [],
+  "supportCallbacks": []
+}
