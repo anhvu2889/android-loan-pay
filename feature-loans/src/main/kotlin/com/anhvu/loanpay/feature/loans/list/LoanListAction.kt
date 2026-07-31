@@ -32,4 +32,7 @@ sealed interface LoanListAction {
     data class RequestCallback(
         val loanId: LoanId,
     ) : LoanListAction
+
+    /** Sync-badge tap: re-arm FAILED outbox operations and drain. */
+    data object RetryFailedSync : LoanListAction
 }

@@ -38,6 +38,20 @@
                 <data android:scheme="loanpay" />
             </intent-filter>
         </activity>
+
+        <!-- WorkManager initializes on demand (LoanPayApp is the
+             Configuration.Provider) so @HiltWorker constructor injection works;
+             the automatic initializer must therefore be removed. -->
+        <provider
+            android:name="androidx.startup.InitializationProvider"
+            android:authorities="${applicationId}.androidx-startup"
+            android:exported="false"
+            tools:node="merge">
+            <meta-data
+                android:name="androidx.work.WorkManagerInitializer"
+                android:value="androidx.startup"
+                tools:node="remove" />
+        </provider>
     </application>
 
 </manifest>

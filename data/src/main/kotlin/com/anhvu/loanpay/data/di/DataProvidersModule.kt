@@ -18,6 +18,9 @@ import dagger.Provides
 import dagger.hilt.InstallIn
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import java.time.Instant
 import java.util.UUID
 import javax.inject.Singleton
@@ -61,4 +64,12 @@ internal object DataProvidersModule {
     @Provides
     @Singleton
     fun provideLoanCache(persistent: FileLoanCache): LoanCache = TwoTierLoanCache(persistent)
+
+    /**
+     * App-lifetime scope for work no screen owns (outbox drains). SupervisorJob:
+     * one failed drain must not kill the scope.
+     */
+    @Provides
+    @Singleton
+    fun provideAppScope(): CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 }

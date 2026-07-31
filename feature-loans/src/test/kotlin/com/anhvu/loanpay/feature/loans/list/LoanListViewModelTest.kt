@@ -8,6 +8,7 @@ import com.anhvu.loanpay.domain.model.LoanStatus
 import com.anhvu.loanpay.domain.model.Page
 import com.anhvu.loanpay.domain.money.Money
 import com.anhvu.loanpay.domain.outbox.OutboxPayload
+import com.anhvu.loanpay.domain.outbox.OutboxState
 import com.anhvu.loanpay.domain.retry.RetryPolicy
 import com.anhvu.loanpay.featurekit.components.Freshness
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -284,6 +285,33 @@ class LoanListViewModelTest {
             val loaded = vm.state.value.content as LoanListContent.Loaded
             assertEquals(Freshness.Stale(updatedMinutesAgo = 2), loaded.freshness)
             assertEquals(1, repository.loansCalls.size)
+        }
+
+    @Test
+    fun `outbox states surface as sync-badge counts and retry re-arms failures`() =
+        runTest(mainDispatcher.dispatcher) {
+            seedTwoPages()
+            val vm = viewModel()
+            advanceUntilIdle()
+
+            outbox.operationsFlow.value =
+                listOf(
+                    outboxOperation("op-1", OutboxState.PENDING),
+                    outboxOperation("op-2", OutboxState.IN_FLIGHT),
+                    outboxOperation("op-3", OutboxState.FAILED),
+                    outboxOperation("op-4", OutboxState.DONE),
+                )
+            advanceUntilIdle()
+
+            assertEquals(2, vm.state.value.pendingSyncCount)
+            assertEquals(1, vm.state.value.failedSyncCount)
+
+            vm.onAction(LoanListAction.RetryFailedSync)
+            advanceUntilIdle()
+
+            // Only the FAILED operation is re-armed, then one drain runs.
+            assertEquals(listOf("op-3"), outbox.retried.map { it.value })
+            assertEquals(1, outbox.drains)
         }
 
     @Test

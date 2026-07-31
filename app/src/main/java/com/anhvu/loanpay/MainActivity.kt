@@ -7,6 +7,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.lifecycleScope
+import com.anhvu.loanpay.data.outbox.OutboxDrainCoordinator
 import com.anhvu.loanpay.domain.session.SessionController
 import com.anhvu.loanpay.featurekit.contracts.FeatureEntry
 import com.anhvu.loanpay.featurekit.theme.LoanPayTheme
@@ -33,6 +34,9 @@ class MainActivity : FragmentActivity() {
 
     @Inject
     lateinit var deepLinkRouter: DeepLinkRouter
+
+    @Inject
+    lateinit var outboxDrainCoordinator: OutboxDrainCoordinator
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -75,6 +79,9 @@ class MainActivity : FragmentActivity() {
     override fun onStart() {
         super.onStart()
         lifecycleScope.launch { sessionController.appForegrounded() }
+        // Foreground is one of the three drain triggers — the user returning
+        // is the strongest hint that queued work should try again NOW.
+        outboxDrainCoordinator.onForeground()
     }
 
     override fun onStop() {
