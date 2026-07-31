@@ -1,9 +1,12 @@
 package com.anhvu.loanpay.data.cache
 
 import android.content.Context
+import android.util.Base64
 import com.anhvu.loanpay.data.dto.LoanDto
 import com.anhvu.loanpay.data.mapper.toDomain
 import com.anhvu.loanpay.data.mapper.toDto
+import com.anhvu.loanpay.data.security.EncryptedPayload
+import com.anhvu.loanpay.data.security.KeystoreCipher
 import com.anhvu.loanpay.domain.model.Loan
 import com.anhvu.loanpay.domain.model.LoanId
 import com.anhvu.loanpay.domain.model.Page
@@ -18,18 +21,26 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 /**
- * Persistent tier: one JSON file of wire-shape DTOs in app-private storage.
+ * Persistent tier: one ENCRYPTED JSON file of wire-shape DTOs in app-private
+ * storage.
  *
  * WHY a file, not Room: the cache holds exactly two shapes (the first page,
  * loans by id) read and written whole. A database earns its migration
- * machinery when there are queries; a snapshot has none. The security layer
- * upgrades this file to EncryptedFile without touching callers.
+ * machinery when there are queries; a snapshot has none.
+ *
+ * FINTECH: the plaintext is a loan book — names, balances, device ids — so
+ * it is AES/GCM ciphertext at rest under the same Keystore-held key as the
+ * session token. WHY not Jetpack EncryptedFile: security-crypto is in
+ * maintenance-deprecation and would add a SECOND crypto path; one
+ * KeystoreCipher, reviewed once, covers both secrets. The two-tier wrapper
+ * means decryption happens once per process, not once per read.
  */
 @Singleton
 class FileLoanCache
     @Inject
     constructor(
         @ApplicationContext context: Context,
+        private val cipher: KeystoreCipher,
     ) : LoanCache {
         private val file = File(context.filesDir, FILE_NAME)
         private val json = Json { ignoreUnknownKeys = true }
@@ -106,19 +117,42 @@ class FileLoanCache
         private suspend fun readStore(): CacheStore? =
             withContext(Dispatchers.IO) {
                 if (!file.exists()) return@withContext null
-                runCatching { json.decodeFromString<CacheStore>(file.readText()) }.getOrNull()
+                runCatching {
+                    val envelope = json.decodeFromString<EncryptedEnvelope>(file.readText())
+                    val plaintext =
+                        cipher.decrypt(
+                            EncryptedPayload(
+                                iv = Base64.decode(envelope.iv, Base64.NO_WRAP),
+                                ciphertext = Base64.decode(envelope.data, Base64.NO_WRAP),
+                            ),
+                        )
+                    json.decodeFromString<CacheStore>(plaintext.decodeToString())
+                }.getOrNull() // Undecryptable (key rotated) or corrupt ⇒ cache miss.
             }
 
         private suspend fun writeStore(store: CacheStore) {
             withContext(Dispatchers.IO) {
-                file.writeText(json.encodeToString(CacheStore.serializer(), store))
+                val plaintext = json.encodeToString(CacheStore.serializer(), store)
+                val encrypted = cipher.encrypt(plaintext.encodeToByteArray())
+                val envelope =
+                    EncryptedEnvelope(
+                        iv = Base64.encodeToString(encrypted.iv, Base64.NO_WRAP),
+                        data = Base64.encodeToString(encrypted.ciphertext, Base64.NO_WRAP),
+                    )
+                file.writeText(json.encodeToString(EncryptedEnvelope.serializer(), envelope))
             }
         }
 
         private companion object {
-            const val FILE_NAME = "loan_cache.json"
+            const val FILE_NAME = "loan_cache.enc"
         }
     }
+
+@Serializable
+internal data class EncryptedEnvelope(
+    val iv: String,
+    val data: String,
+)
 
 @Serializable
 internal data class CacheStore(

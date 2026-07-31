@@ -2,8 +2,6 @@ package com.anhvu.loanpay.data.security
 
 import android.content.Context
 import android.util.Base64
-import com.anhvu.loanpay.data.cache.LoanCache
-import com.anhvu.loanpay.domain.outbox.Outbox
 import com.anhvu.loanpay.domain.repository.SessionStore
 import com.anhvu.loanpay.domain.repository.SessionToken
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -11,7 +9,6 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import java.time.Instant
 import javax.inject.Inject
-import javax.inject.Provider
 import javax.inject.Singleton
 
 /**
@@ -29,12 +26,7 @@ class KeystoreSessionStore
     constructor(
         @ApplicationContext context: Context,
         private val cipher: KeystoreCipher,
-        // KOTLIN: Provider breaks a real object-graph cycle — the outbox's
-        // network delivery carries the auth interceptor, which reads THIS
-        // store. Deferring the lookup to first use snaps the loop without
-        // weakening the logout contract.
-        private val outbox: Provider<Outbox>,
-        private val loanCache: LoanCache,
+        private val logoutSweep: LogoutSweep,
     ) : SessionStore {
         private val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         private val tokenFlow = MutableStateFlow(readToken())
@@ -62,8 +54,7 @@ class KeystoreSessionStore
             // outbox operations all belong to the departing user, wiped in one
             // call so no call site can forget a tier.
             clearToken()
-            loanCache.clear()
-            outbox.get().clear()
+            logoutSweep.wipeUserData()
         }
 
         private fun readToken(): SessionToken? {
