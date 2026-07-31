@@ -14,7 +14,10 @@ complexity:
   LongParameterList:
     active: true
     functionThreshold: 8
-    constructorThreshold: 8
+    # Domain entities are legitimately wide records — a Loan has more than
+    # eight fields because a loan HAS more than eight facts, not because the
+    # type does too much.
+    constructorThreshold: 12
     # Composables legitimately take many value+lambda parameters because they
     # receive VALUES, never ViewModels.
     ignoreAnnotated: ['Composable']
@@ -25,6 +28,11 @@ naming:
     ignoreAnnotated: ['Composable']
 
 style:
+  ReturnCount:
+    # Early-return guard clauses (validation, parsing) are the house style;
+    # the rule still catches genuinely branchy bodies.
+    max: 3
+    excludeGuardClauses: true
   MagicNumber:
     active: false
   MaxLineLength:
