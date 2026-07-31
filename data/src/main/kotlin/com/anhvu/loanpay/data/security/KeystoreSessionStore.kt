@@ -11,6 +11,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import java.time.Instant
 import javax.inject.Inject
+import javax.inject.Provider
 import javax.inject.Singleton
 
 /**
@@ -28,7 +29,11 @@ class KeystoreSessionStore
     constructor(
         @ApplicationContext context: Context,
         private val cipher: KeystoreCipher,
-        private val outbox: Outbox,
+        // KOTLIN: Provider breaks a real object-graph cycle — the outbox's
+        // network delivery carries the auth interceptor, which reads THIS
+        // store. Deferring the lookup to first use snaps the loop without
+        // weakening the logout contract.
+        private val outbox: Provider<Outbox>,
         private val loanCache: LoanCache,
     ) : SessionStore {
         private val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
@@ -58,7 +63,7 @@ class KeystoreSessionStore
             // call so no call site can forget a tier.
             clearToken()
             loanCache.clear()
-            outbox.clear()
+            outbox.get().clear()
         }
 
         private fun readToken(): SessionToken? {
