@@ -3,13 +3,13 @@ package com.anhvu.loanpay.data.di
 import com.anhvu.loanpay.data.analytics.ConsoleAnalytics
 import com.anhvu.loanpay.data.cache.SwrLoanRepository
 import com.anhvu.loanpay.data.connectivity.AndroidConnectivityMonitor
+import com.anhvu.loanpay.data.environment.SwitchingLoanApplicationRepository
+import com.anhvu.loanpay.data.environment.SwitchingLoanRepository
+import com.anhvu.loanpay.data.environment.SwitchingOutboxDelivery
+import com.anhvu.loanpay.data.environment.SwitchingPaymentRepository
 import com.anhvu.loanpay.data.fake.FakeAuthRepository
-import com.anhvu.loanpay.data.fake.FakeLoanApplicationRepository
-import com.anhvu.loanpay.data.fake.FakeLoanRepository
-import com.anhvu.loanpay.data.fake.FakePaymentRepository
 import com.anhvu.loanpay.data.flags.DataStoreFeatureFlagProvider
 import com.anhvu.loanpay.data.logging.LogcatLogger
-import com.anhvu.loanpay.data.outbox.FakeOutboxDelivery
 import com.anhvu.loanpay.data.outbox.FileOutboxStorage
 import com.anhvu.loanpay.data.outbox.OutboxDelivery
 import com.anhvu.loanpay.data.outbox.OutboxStorage
@@ -47,16 +47,16 @@ import dagger.hilt.components.SingletonComponent
 @Suppress("TooManyFunctions")
 internal abstract class DataModule {
     @Binds
-    abstract fun bindLoanRepository(impl: FakeLoanRepository): LoanRepository
+    abstract fun bindLoanRepository(impl: SwitchingLoanRepository): LoanRepository
 
     @Binds
-    abstract fun bindPaymentRepository(impl: FakePaymentRepository): PaymentRepository
+    abstract fun bindPaymentRepository(impl: SwitchingPaymentRepository): PaymentRepository
 
     @Binds
     abstract fun bindAuthRepository(impl: FakeAuthRepository): AuthRepository
 
     @Binds
-    abstract fun bindLoanApplicationRepository(impl: FakeLoanApplicationRepository): LoanApplicationRepository
+    abstract fun bindLoanApplicationRepository(impl: SwitchingLoanApplicationRepository): LoanApplicationRepository
 
     @Binds
     abstract fun bindFeatureFlagProvider(impl: DataStoreFeatureFlagProvider): FeatureFlagProvider
@@ -74,7 +74,7 @@ internal abstract class DataModule {
     abstract fun bindOutboxStorage(impl: FileOutboxStorage): OutboxStorage
 
     @Binds
-    abstract fun bindOutboxDelivery(impl: FakeOutboxDelivery): OutboxDelivery
+    abstract fun bindOutboxDelivery(impl: SwitchingOutboxDelivery): OutboxDelivery
 
     @Binds
     abstract fun bindOutboxWorkScheduler(impl: WorkManagerOutboxScheduler): OutboxWorkScheduler
