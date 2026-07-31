@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The RELEASE posture: no cleartext, anywhere, ever. The debug source set
+     overrides this resource with a config that allows cleartext to 10.0.2.2
+     only, for the json-server mock. -->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="false" />
+</network-security-config>
