@@ -1,0 +1,119 @@
+# CODEBASE_GUIDE.md — harvested from the code and its tags
+
+Practices below are stated as rules, each with the file that PROVES it and
+the bug you'd ship without it. Tag vocabulary: `// WHY:` design reasoning,
+`// FINTECH:` money/PII/idempotency, `// ARCH:` boundaries, `// KOTLIN:`
+language choices, `// VS-IOS:` twin contrasts.
+
+## Domain layer
+
+**Money is a type, not a number.** `domain/money/Money.kt`
+Scale pinned to the currency's minor unit at construction, HALF_EVEN once,
+cross-currency arithmetic throws. Without it: `0.1 + 0.2` drift — MoneyTest
+demonstrates 100×$0.01 failing to reach $1.00 in Double.
+> "A loan book that drifts by a cent per operation is a regulatory incident,
+> not a rounding quirk."
+
+**Penny-exact allocation.** `data/fake/FakeSeed.buildInstallments`
+Divide rounding DOWN, remainder into the last installment; sum equals
+principal to the cent, asserted for all 45 loans. Without it: "divide and
+round each" silently creates or destroys money.
+
+**Errors are a closed vocabulary.** `domain/error/DomainError.kt` +
+`data/error/ErrorMapper.kt`
+One sealed hierarchy, one mapper, one boundary. Without it: every ViewModel
+grows its own `when (e) { is IOException … }` and one of them forgets 401.
+
+**enum vs sealed, the house rule.** `domain/model/LoanStatus.kt`
+Enum for bare tags; sealed the moment any case carries data. Stated once,
+applied everywhere (`FailureMode`, `PaymentState`, `OutboxPayload`).
+
+## Data layer
+
+**The fake is honest or it is harmful.** `data/fake/FakeGateway.kt`
+Fakes throw REAL transport exceptions through the REAL ErrorMapper, and the
+fake payment server deduplicates by idempotency key. Without it: the mapping
+layer is dead code until staging, where mapping bugs are expensive.
+
+**Cancellation is control flow, not failure.** `data/error/MappingCall.kt`
+`CancellationException` rethrown unmapped; `domainCatching` in ViewModels
+does the same. Without it: a cancelled screen-exit Job runs its catch block
+and writes state into a dead screen — the zombie-UI bug.
+
+**Decorate, don't complicate.** `data/cache/SwrLoanRepository.kt`
+SWR is a decorator over the repository interface; network path, fake and
+environment switch sit under it unchanged. Without it: cache logic smears
+into every repository method and every test doubles in size.
+
+**The queue owns its retry state.** `data/outbox/PersistentOutbox.kt` +
+`OutboxWorker`
+The worker always returns success; attempts/backoff/FAILED live in the
+queue. Without it: WorkManager's backoff fights the queue's, and an
+operation can retry forever or never.
+
+## Feature layer
+
+**onAction is synchronous.** `feature-payment/…/PaymentViewModel.kt`
+Guards decide before anything suspends; Ready→Paying happens before
+`launch{}` returns. Without it: the double-tap window — two payments from
+one angry thumb. Tested: three taps, one submission.
+> "The idempotency key lives OUTSIDE the state — states are replaced
+> wholesale, but the key must survive Ready→Paying→Failed→Paying unchanged."
+
+**The UI trigger may over-fire because the ViewModel is strict.**
+`LoanListScreen.PaginationTrigger` + `LoanListViewModel.loadNextPage`
+derivedStateOf collapses scroll noise; a four-way guard admits exactly one
+load per page. Without the guard: page 1 loads three times on one scroll.
+Tested.
+
+**Retry is a policy, not a reflex.** `LoanListViewModel.loadFirstPageWithRetry`
+Injected schedule, retryable-errors only, initial read-only load only —
+never payments ("a timeout may have landed — a human retries with the SAME
+key"). Without it: an auto-retried payment timeout is a double charge.
+
+**Forms keep the user's work.** `ApplicationFormViewModel`
+Failure returns to Editing with every field intact. Without it: a network
+blip costs a national-id typed on a phone keyboard.
+
+## UI layer
+
+**One money renderer.** `feature-kit/components/AmountText.kt` +
+`MoneyFormatter`
+Display pins fraction digits; the a11y description is spoken currency ("412
+US Dollar and 50 cents"). Without it: some screen eventually rounds, and
+TalkBack spells "$412.50" symbol by symbol.
+
+**Never color-only.** `StatusBadge.kt` — icon + text + tint, merged
+semantics. Without it: overdue and active are identical in grayscale.
+
+**Retry only when retryable.** `StateContainer.kt`
+NotFound gets no Retry button. Without it: users learn retrying fixes
+nothing, then skip it when it would have.
+
+**Announce outcomes.** `PaymentScreen` liveRegion on failure, maintenance
+and success. Without it: a TalkBack user taps Pay into silence.
+
+## Composition root
+
+**Features are plugins.** `AppShell.kt` + `FeatureEntry` multibinding
+The NavHost is the sum of registrations; the deep-link table likewise.
+Without it: `:app` imports every screen and every feature PR edits the same
+file — merge-conflict central.
+
+**Debug tooling is absent, not hidden.** `app/src/debug/…/DebugShellModule`
+vs `src/release/…` — the release APK does not CONTAIN the menu. Without it:
+one flipped boolean ships failure knobs to production.
+
+## Quick-reference index
+
+| I need to… | Look at |
+|---|---|
+| Add a screen to an existing feature | that feature's `FeatureEntry` + a route in its routes file |
+| Add a whole feature | recipe in the final report; contracts in `feature-kit/contracts/` |
+| Add an error case | `DomainError` → `ErrorMapper` → exhaustive `when`s light up |
+| Add a flag | `FeatureFlag` enum (owner/purpose/removal required) — debug menu picks it up automatically |
+| Add an analytics event | `AnalyticsEvent` sealed set → `ConsoleAnalytics` when forces serialization |
+| Break an endpoint in a demo | debug FAB → Fake backend → per-endpoint knob |
+| Point at the real mock server | `scripts/mock-server/README.md` |
+| Understand a VS-IOS divergence | PARITY.md, then the `// VS-IOS:` comment at the named file |
+| Cut a release | RELEASING.md + `scripts/release-snapshot.sh` |

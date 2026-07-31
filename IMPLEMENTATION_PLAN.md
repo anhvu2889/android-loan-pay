@@ -1,0 +1,67 @@
+# IMPLEMENTATION_PLAN.md — as built
+
+Fourteen stacked PRs in dependency order, each green (build + tests + ktlint
++ detekt) before the next stacked on it. Merge bottom-up with regular merge
+commits (not squash — squash rewrites history and breaks the stack above).
+
+| # | Branch | PR | Contents |
+|---|---|---|---|
+| 1 | feature/project-skeleton | #2 | 8-module workspace, version catalog (verified latest stable), detekt/ktlint, CI |
+| 2 | feature/domain-model | #3 | Money (BigDecimal-only), entities, DomainError, outbox types, contracts, flag inventory |
+| 3 | feature/data-foundation | #4 | DTOs+mappers, the ONE ErrorMapper, fake backend with per-endpoint knobs, flags/logging/analytics |
+| 4 | feature/design-system | #5 | Theme, PrimaryButton/StatusBadge/AmountText/StateContainer/SyncBadge, FeatureEntry contract |
+| 5 | feature/loan-list | #6 | App shell + NavHost, list states, manual pagination, debounced search, swipe action, Semaphore(4) summary, auto-retry, debug menu |
+| 6 | feature/loan-detail-form | #7 | Typed-route detail, Coil, both charts, application form with focus chain + live validation |
+| 7 | feature/payment-flow | #8 | The state machine: idempotency-key lifecycle, double-tap guard, kill switch, typed unwind |
+| 8 | feature/auth-session | #9 | Login stub, BiometricPrompt, Keystore token store, inactivity timeout, FLAG_SECURE, pending destination |
+| 9 | feature/deep-links | #10 | Prefix-table dispatcher, per-feature validated handlers, support feature, park-until-auth |
+| 10 | feature/offline-cache | #11 | Snapshot/Origin, SWR decorator, two-tier cache, connectivity banner, invalidation on payment |
+| 11 | feature/offline-outbox | #12 | Persistent queue, WorkManager + connectivity + foreground drains, sync badge |
+| 12 | feature/real-api | #13 | Retrofit + interceptors, environment switch, json-server mock, MockWebServer tests |
+| 13 | feature/security-hardening | #14 | Pinning, encrypted cache, root detection, secret scan, SECURITY.md |
+| 14 | feature/release-docs | #15 | RELEASING.md, release snapshot script + demo train, PARITY.md and this doc set |
+
+## Decision log (scale ⇄ trade-off form)
+
+Each entry: the decision, what it buys at this scale, and what it would cost
+at a different scale.
+
+1. **No build-logic convention plugins.** At 8 modules, one visible root
+   block beats an included build's indirection. At 30+ modules the repeated
+   `android {}` blocks would flip the trade — convention plugins then.
+2. **Manual pagination over Paging3.** The dedupe guard, reset semantics and
+   end-of-list logic are the LESSON; Paging3 would absorb all three. A
+   production list with placeholders/separators/jump-to-position flips it.
+3. **Fake backend as runtime default.** Zero-setup demos and honest failure
+   knobs; at the scale of a real backend team, contract tests against the
+   real API schema would join it, not replace it.
+4. **SWR only where staleness is tolerable** (list, detail) — payment context
+   is always network-fresh. More cached surfaces would demand cache
+   versioning and TTL policy; two surfaces don't.
+5. **File caches, not Room.** Whole-snapshot read/write has no queries; a
+   database's migration machinery would be pure cost. Any query ("overdue
+   only, sorted") flips it immediately.
+6. **One KeystoreCipher for token AND cache** instead of Jetpack
+   EncryptedFile: one crypto path to review; security-crypto's
+   maintenance-deprecation decided the tiebreak.
+7. **Session-level biometric gate, not auth-bound keys.** Per-decryption
+   biometrics would prompt on every cache read; the inactivity timeout
+   covers the walk-up threat at vastly better UX. A wallet-grade app (keys
+   signing transactions) flips it.
+8. **Switching repositories under the SWR decorator.** Caching and
+   idempotency behave identically against fake and real backends — the
+   environment switch cannot change semantics, only latency and data.
+9. **Raw SavedStateHandle key in PaymentViewModel** (vs `toRoute`):
+   `toRoute` round-trips through android.os.Bundle and would force
+   Robolectric onto the state-machine suite. Detail keeps `toRoute` as the
+   teaching example; payment keeps JVM tests. Documented at both sites.
+10. **Provider<Outbox> to break the session↔network↔outbox cycle** rather
+    than restructuring the sweep out of SessionStore — the domain contract
+    ("logout is ONE call") outranked graph purity; the deferred lookup is
+    documented where it happens.
+11. **A Channel (not SharedFlow) for deep-link events**: cold-start links
+    arrive before the collector exists; replay would re-navigate on every
+    recomposition. Buffered channel = exactly-once, order-preserving.
+12. **detekt thresholds tuned, not suppressed**: constructorThreshold 12
+    (entities are records), LongMethod 120 (Compose screens), ReturnCount
+    guard-clause exclusion — each with the reasoning in `detekt.yml`.

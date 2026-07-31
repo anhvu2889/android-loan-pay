@@ -1,0 +1,9 @@
+{
+    "version": "1.0.0",
+    "sha": "9b8016b027a5153885f5dfdd1b44823f467fd101",
+    "cutAt": "2026-07-31T01:04:54Z",
+    "flags": [
+        { "key": "search_enabled", "default": true },
+        { "key": "payments_enabled", "default": true }
+    ]
+}
