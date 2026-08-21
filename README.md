@@ -40,7 +40,9 @@ Android Keystore. Money is `BigDecimal` only.
   regain (`ConnectivityManager` → `callbackFlow`), on foregrounding, and
   under **WorkManager** (periodic + expedited, network-constrained — the
   flagship `// VS-IOS:` divergence: guarantees vs BGTaskScheduler
-  opportunism).
+  opportunism), plus a WorkManager-guaranteed statement-PDF download with
+  WorkInfo-driven progress, flag-gated off by default (`STATEMENT_DOWNLOAD`
+  in the flag inventory).
 - **Security layer** — SPKI certificate pinning with backup-pin rotation
   runbook, Keystore-backed session (non-exportable AES/GCM keys) holding an
   access + refresh token pair with single-flight 401 recovery (one `/token`
@@ -51,7 +53,7 @@ Android Keystore. Money is `BigDecimal` only.
 - **Modular by Gradle** — eight modules enforce the dependency graph;
   feature modules expose a single `FeatureEntry` each and never import
   siblings; `:domain` is pure Kotlin/JVM; `:app` is a bare composition root.
-- **161 tests, zero real delays** — `runTest` virtual time first (backoff
+- **164 tests, zero real delays** — `runTest` virtual time first (backoff
   schedules *asserted*, not slept), Turbine for flows, injected clocks,
   scriptable hand-written fakes that route through the real ErrorMapper, and
   MockWebServer integration tests over a real socket (including the
@@ -107,12 +109,12 @@ and resume — exactly once — after auth.
 
 ## Test it
 
-161 tests across eight modules, zero real delays (`runTest` virtual time +
+164 tests across eight modules, zero real delays (`runTest` virtual time +
 injected clocks throughout):
 
 ```bash
 ./gradlew :domain:test                        # 10 — money exactness, error taxonomy
-./gradlew :data:testDebugUnitTest             # 81 — mappers, fakes, cache, outbox, MockWebServer, token refresh, ETag/304
+./gradlew :data:testDebugUnitTest             # 84 — mappers, fakes, cache, outbox, MockWebServer, token refresh, ETag/304, statement download
 ./gradlew :feature-kit:testDebugUnitTest      # 14 — formatter, deep-link parsing, dispatcher
 ./gradlew :feature-loans:testDebugUnitTest    # 27 — list VM (pagination, debounce, SWR), form matrix
 ./gradlew :feature-payment:testDebugUnitTest  # 16 — the state machine, key lifecycle

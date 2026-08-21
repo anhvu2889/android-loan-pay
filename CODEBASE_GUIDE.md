@@ -62,6 +62,15 @@ The worker always returns success; attempts/backoff/FAILED live in the
 queue. Without it: WorkManager's backoff fights the queue's, and an
 operation can retry forever or never.
 
+**Downloads ride the queue; the record owns the retries.**
+`data/download/StatementDownloadWorker.kt` + `StatementDownloader`
+The statement PDF streams to a temp file and promotes atomically; the
+worker ALWAYS returns success and attempts/outcome live in
+`StatementDownloadRecords` — the outbox's queue-owns-retry-state rule,
+applied to reads. Without it: a download dying with the process — or
+WorkManager's backoff and the app's retry logic fighting over the same
+failure.
+
 **One refresh, many replays.** `data/remote/TokenRefreshAuthenticator.kt`
 A 401 gets ONE bounded recovery: single-flight refresh behind a Mutex with
 a double-checked token read (waiters re-read the session and replay without
@@ -134,6 +143,7 @@ one flipped boolean ships failure knobs to production.
 | Add an error case | `DomainError` → `ErrorMapper` → exhaustive `when`s light up |
 | Understand 401 recovery / token refresh | `TokenRefreshAuthenticator` + its MockWebServer suite |
 | Understand cache revalidation (ETag/304) | `ConditionalLoanReads` → the 304 branch in `SwrLoanRepository` |
+| Add a background transfer | `StatementDownloadWorker` (queue-owned retry state) + `WorkManagerStatementDownloads` (WorkInfo → status) |
 | Add a flag | `FeatureFlag` enum (owner/purpose/removal required) — debug menu picks it up automatically |
 | Add an analytics event | `AnalyticsEvent` sealed set → `ConsoleAnalytics` when forces serialization |
 | Break an endpoint in a demo | debug FAB → Fake backend → per-endpoint knob |

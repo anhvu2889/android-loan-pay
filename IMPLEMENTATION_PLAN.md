@@ -31,6 +31,7 @@ teardown and cuts redundant transfer on the refresh-heavy read path.
 | Token-pair session | `SessionToken` grows a rotating refresh half (Keystore ciphertext like the access half); fake backend + json-server middleware issue and validate pairs single-use |
 | Single-flight refresh | `TokenRefreshAuthenticator`: Mutex + double-checked re-read, replay-once via `priorResponse`, rejected refresh runs the existing logout sweep; wire-tested (one `/token` for N concurrent 401s, byte-identical `Idempotency-Key` on replay) |
 | Conditional GET | ETag beside each two-tier cache entry, `If-None-Match` on revalidation; a 304 re-dates the entry with no body shipped and no serializer run (counting-converter spy); both backends serve the conditional shape |
+| Statement download | `StatementDownloadWorker`: one-time, network-constrained, expedited-where-permitted; streams the PDF to a temp file and promotes atomically; progress/terminal state via WorkInfo, attempts in the request record (queue-owns-retry-state); LoanDetail row behind the off-by-default `STATEMENT_DOWNLOAD` flag |
 
 ## Decision log (scale ⇄ trade-off form)
 
@@ -88,3 +89,8 @@ at a different scale.
     and the cached loan book encrypted under our own Keystore key. A cache
     that didn't hold PII (or didn't need encrypting) flips this back to
     the platform cache immediately.
+15. **Statement download under WorkManager, not a plain suspending call.**
+    The queue transfers users background through: leave the screen, kill
+    the process, lose the network — the PDF still lands. A plain call in
+    the ViewModel is cheaper and right for small, screen-bound fetches;
+    a user-visible file with no size ceiling is neither.
