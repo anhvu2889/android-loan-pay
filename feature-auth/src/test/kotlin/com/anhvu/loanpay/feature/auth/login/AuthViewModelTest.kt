@@ -49,6 +49,9 @@ class AuthViewModelTest {
             failWith?.let { throw it }
             return SessionToken(value = "token-$username", expiresAt = Instant.EPOCH)
         }
+
+        override suspend fun refresh(refreshToken: String): SessionToken =
+            SessionToken(value = "refreshed", expiresAt = Instant.EPOCH)
     }
 
     private class FakeSessionStore : SessionStore {
