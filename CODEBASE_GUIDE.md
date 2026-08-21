@@ -51,6 +51,16 @@ The worker always returns success; attempts/backoff/FAILED live in the
 queue. Without it: WorkManager's backoff fights the queue's, and an
 operation can retry forever or never.
 
+**One refresh, many replays.** `data/remote/TokenRefreshAuthenticator.kt`
+A 401 gets ONE bounded recovery: single-flight refresh behind a Mutex with
+a double-checked token read (waiters re-read the session and replay without
+a second refresh), give-up once `priorResponse` shows a replay already
+happened, and a REJECTED refresh runs the one logout sweep. Without it: a
+thundering herd of refreshes on wake — every in-flight request minting its
+own token, the last write winning, the rest instantly stale.
+> "N concurrent 401s → 1 refresh, N replays, 0 refresh loops; the legacy
+> teardown is byte-for-byte the failure case, not a removed behavior."
+
 ## Feature layer
 
 **onAction is synchronous.** `feature-payment/…/PaymentViewModel.kt`
@@ -111,6 +121,7 @@ one flipped boolean ships failure knobs to production.
 | Add a screen to an existing feature | that feature's `FeatureEntry` + a route in its routes file |
 | Add a whole feature | recipe in the final report; contracts in `feature-kit/contracts/` |
 | Add an error case | `DomainError` → `ErrorMapper` → exhaustive `when`s light up |
+| Understand 401 recovery / token refresh | `TokenRefreshAuthenticator` + its MockWebServer suite |
 | Add a flag | `FeatureFlag` enum (owner/purpose/removal required) — debug menu picks it up automatically |
 | Add an analytics event | `AnalyticsEvent` sealed set → `ConsoleAnalytics` when forces serialization |
 | Break an endpoint in a demo | debug FAB → Fake backend → per-endpoint knob |

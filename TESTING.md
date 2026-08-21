@@ -1,6 +1,6 @@
 # TESTING.md
 
-146 unit tests across 8 modules; zero real delays, zero flakiness by
+154 unit tests across 8 modules; zero real delays, zero flakiness by
 construction. `./gradlew build` runs everything plus ktlint and detekt.
 
 ## The two testing philosophies
@@ -66,6 +66,13 @@ tool cheap, so this repo leans on it everywhere.
 - **MockWebServer for the wire** — real socket, real interceptors, real
   parsing; only the server is scripted. Headers (Bearer, X-Correlation-ID,
   Idempotency-Key) are asserted on recorded requests.
+- **Concurrency proven on recorded requests** — the single-flight token
+  refresh is asserted at the wire, not on mocks: the scripted server GATES
+  its `/token` response behind latches until every concurrent client has
+  taken its 401, then the suite counts exactly ONE recorded `/token`
+  request and checks the replayed payment carries the byte-identical
+  `Idempotency-Key`. Latches, never sleeps — the overlap is forced by
+  construction, so the test cannot pass by luck or fail by timing.
 - **Injectable clocks** — `AppClock` for freshness/timeout logic
   (`MutableClock().advance(5.minutes)` beats sleeping five minutes by
   exactly five minutes).

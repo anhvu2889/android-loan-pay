@@ -21,6 +21,16 @@ commits (not squash — squash rewrites history and breaks the stack above).
 | 13 | feature/security-hardening | #14 | Pinning, encrypted cache, root detection, secret scan, SECURITY.md |
 | 14 | feature/release-docs | #15 | RELEASING.md, release snapshot script + demo train, PARITY.md and this doc set |
 
+## Session continuity & transfer efficiency (as built, on main)
+
+The phase that puts one bounded recovery attempt in front of the session
+teardown and cuts redundant transfer on the refresh-heavy read path.
+
+| Step | Contents |
+|---|---|
+| Token-pair session | `SessionToken` grows a rotating refresh half (Keystore ciphertext like the access half); fake backend + json-server middleware issue and validate pairs single-use |
+| Single-flight refresh | `TokenRefreshAuthenticator`: Mutex + double-checked re-read, replay-once via `priorResponse`, rejected refresh runs the existing logout sweep; wire-tested (one `/token` for N concurrent 401s, byte-identical `Idempotency-Key` on replay) |
+
 ## Decision log (scale ⇄ trade-off form)
 
 Each entry: the decision, what it buys at this scale, and what it would cost
@@ -65,3 +75,9 @@ at a different scale.
 12. **detekt thresholds tuned, not suppressed**: constructorThreshold 12
     (entities are records), LongMethod 120 (Compose screens), ReturnCount
     guard-clause exclusion — each with the reasoning in `detekt.yml`.
+13. **Single-flight refresh via an OkHttp Authenticator, not an
+    Interceptor.** Earns its cost the moment two requests can 401 at once —
+    which is always: list, summary and detail fan out together on every
+    wake. The Authenticator ships OkHttp's replay-once machinery (headers
+    intact, `priorResponse` chained); an Interceptor would re-implement
+    both the replay and the loop guard by hand. Never cut.

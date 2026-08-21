@@ -30,6 +30,7 @@ Legend: **SAME** = same concept, idiomatic spelling differs.
 | Listener → stream bridge | `AsyncStream` over NWPathMonitor | `callbackFlow` over NetworkCallback (`AndroidConnectivityMonitor`) | SAME |
 | Cold→hot bridging | `@Observable` is hot by default | `stateIn(WhileSubscribed)` (`AppSessionViewModel`) | DIVERGENT — Kotlin makes the sharing policy an explicit, tunable argument |
 | Cancellation etiquette | don't catch `CancellationError` broadly | rethrow `CancellationException` unmapped (`MappingCall.kt`) | SAME — both punish the same mistake with zombie work |
+| Single-flight token refresh | hand-built actor: waiters JOIN the in-flight refresh task, then each replays its own request by hand | `okhttp3.Authenticator` + `Mutex` with a double-checked token re-read (`TokenRefreshAuthenticator`) | DIVERGENT — the platform ships the replay machinery: OkHttp re-sends the original request with headers intact and `priorResponse` chained as the loop guard; the twin hand-builds both the joining and the replay |
 
 ## Background & persistence
 
