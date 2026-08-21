@@ -20,14 +20,17 @@ import retrofit2.converter.kotlinx.serialization.asConverterFactory
 import java.util.concurrent.TimeUnit
 import javax.inject.Singleton
 
+/**
+ * 10.0.2.2 is the emulator's alias for the host machine's localhost —
+ * where scripts/mock-server runs json-server on :3000. Shared with the
+ * statement download path, which streams from the same host.
+ */
+internal const val REMOTE_BASE_URL = "http://10.0.2.2:3000/"
+
 @Module
 @InstallIn(SingletonComponent::class)
 internal object RemoteModule {
-    /**
-     * 10.0.2.2 is the emulator's alias for the host machine's localhost —
-     * where scripts/mock-server runs json-server on :3000.
-     */
-    private const val BASE_URL = "http://10.0.2.2:3000/"
+    private const val BASE_URL = REMOTE_BASE_URL
 
     /**
      * ARCH: division of labor with the network_security_config. The config

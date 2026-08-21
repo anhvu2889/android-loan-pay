@@ -6,14 +6,21 @@ import androidx.lifecycle.viewModelScope
 import androidx.navigation.toRoute
 import com.anhvu.loanpay.domain.cache.Origin
 import com.anhvu.loanpay.domain.error.DomainError
+import com.anhvu.loanpay.domain.flags.FeatureFlag
+import com.anhvu.loanpay.domain.flags.FeatureFlagProvider
 import com.anhvu.loanpay.domain.model.LoanId
 import com.anhvu.loanpay.domain.repository.LoanSnapshots
+import com.anhvu.loanpay.domain.repository.StatementDownloadStatus
+import com.anhvu.loanpay.domain.repository.StatementDownloads
 import com.anhvu.loanpay.domain.time.AppClock
 import com.anhvu.loanpay.feature.loans.LoanDetailRoute
 import com.anhvu.loanpay.featurekit.components.Freshness
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.time.Duration
 import java.time.ZoneId
@@ -25,6 +32,8 @@ class LoanDetailViewModel
     constructor(
         savedStateHandle: SavedStateHandle,
         private val loanSnapshots: LoanSnapshots,
+        private val statementDownloads: StatementDownloads,
+        flagProvider: FeatureFlagProvider,
         private val clock: AppClock,
     ) : ViewModel() {
         // KOTLIN: SavedStateHandle.toRoute decodes the @Serializable route —
@@ -36,12 +45,28 @@ class LoanDetailViewModel
         private val mutableState = MutableStateFlow<LoanDetailUiState>(LoanDetailUiState.Loading)
         val state: StateFlow<LoanDetailUiState> = mutableState
 
+        /**
+         * null while the flag is off — the row is ABSENT, not disabled. The
+         * queue's WorkInfo is the single source of download truth; the
+         * ViewModel adds only the flag gate.
+         */
+        val statementDownload: StateFlow<StatementDownloadStatus?> =
+            combine(
+                flagProvider.isEnabled(FeatureFlag.STATEMENT_DOWNLOAD),
+                statementDownloads.status(LoanId(route.loanId)),
+            ) { enabled, status -> if (enabled) status else null }
+                .stateIn(viewModelScope, SharingStarted.WhileSubscribed(), null)
+
         init {
             load()
         }
 
         fun retry() {
             load()
+        }
+
+        fun downloadStatement() {
+            statementDownloads.request(LoanId(route.loanId))
         }
 
         /**

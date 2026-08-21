@@ -16,4 +16,5 @@ enum class FakeEndpoint {
     LOGIN,
     TOKEN_REFRESH,
     SUPPORT_CALLBACK,
+    STATEMENT,
 }

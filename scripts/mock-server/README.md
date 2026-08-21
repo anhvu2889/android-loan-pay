@@ -40,5 +40,7 @@ flag.)
 - `GET /loans` serves `ETag` and answers `If-None-Match` with `304` out of
   the box (json-server 0.17 rides on Express, whose weak-ETag handling is
   on by default) — the app's cache revalidation works against it unchanged.
+- `GET /statement/<loanId>` (middleware) streams a small valid PDF with
+  `Content-Length` set, so the statement download shows real progress.
 - Cleartext HTTP to `10.0.2.2` is allowed in **debug builds only** (see
   `app/src/debug/res/xml/network_security_config.xml`).

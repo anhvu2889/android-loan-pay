@@ -57,6 +57,7 @@ class LoansFeatureEntry
             builder.composable<LoanDetailRoute> { entry ->
                 val viewModel: LoanDetailViewModel = hiltViewModel()
                 val state by viewModel.state.collectAsStateWithLifecycle()
+                val statementDownload by viewModel.statementDownload.collectAsStateWithLifecycle()
                 val route = entry.toRoute<LoanDetailRoute>()
                 LoanDetailScreen(
                     state = state,
@@ -64,6 +65,8 @@ class LoansFeatureEntry
                     // ARCH: navigation to another feature goes through the
                     // PaymentRoute CONTRACT — loans never imports payment code.
                     onPay = { navController.navigate(PaymentRoute(loanId = route.loanId)) },
+                    statementDownload = statementDownload,
+                    onDownloadStatement = viewModel::downloadStatement,
                 )
             }
 

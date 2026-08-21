@@ -4,6 +4,9 @@ import com.anhvu.loanpay.data.analytics.ConsoleAnalytics
 import com.anhvu.loanpay.data.cache.ConditionalLoanReads
 import com.anhvu.loanpay.data.cache.SwrLoanRepository
 import com.anhvu.loanpay.data.connectivity.AndroidConnectivityMonitor
+import com.anhvu.loanpay.data.download.StatementSource
+import com.anhvu.loanpay.data.download.SwitchingStatementSource
+import com.anhvu.loanpay.data.download.WorkManagerStatementDownloads
 import com.anhvu.loanpay.data.environment.SwitchingLoanApplicationRepository
 import com.anhvu.loanpay.data.environment.SwitchingLoanRepository
 import com.anhvu.loanpay.data.environment.SwitchingOutboxDelivery
@@ -30,6 +33,7 @@ import com.anhvu.loanpay.domain.repository.LoanRepository
 import com.anhvu.loanpay.domain.repository.LoanSnapshots
 import com.anhvu.loanpay.domain.repository.PaymentRepository
 import com.anhvu.loanpay.domain.repository.SessionStore
+import com.anhvu.loanpay.domain.repository.StatementDownloads
 import com.anhvu.loanpay.domain.session.SessionController
 import dagger.Binds
 import dagger.Module
@@ -91,6 +95,12 @@ internal abstract class DataModule {
 
     @Binds
     abstract fun bindConditionalLoanReads(impl: SwitchingLoanRepository): ConditionalLoanReads
+
+    @Binds
+    abstract fun bindStatementSource(impl: SwitchingStatementSource): StatementSource
+
+    @Binds
+    abstract fun bindStatementDownloads(impl: WorkManagerStatementDownloads): StatementDownloads
 
     @Binds
     abstract fun bindConnectivityMonitor(impl: AndroidConnectivityMonitor): ConnectivityMonitor

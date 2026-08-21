@@ -11,6 +11,10 @@
  *   mints its first session in-process, so the first well-formed refresh
  *   token a client presents is accepted on trust; from then on only tokens
  *   issued here are valid.
+ *
+ * GET /statement/:loanId
+ *   Streams a small, valid PDF statement for the loan, with Content-Length
+ *   set so the app can render real download progress.
  */
 const crypto = require('crypto')
 
@@ -61,9 +65,42 @@ function readJsonBody(req, callback) {
   })
 }
 
+function statementPdf(loanId) {
+  const text = `LoanPay statement for ${loanId}`
+  const stream = `BT /F1 12 Tf 72 720 Td (${text}) Tj ET`
+  const objects = [
+    '<< /Type /Catalog /Pages 2 0 R >>',
+    '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
+    '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>',
+    `<< /Length ${stream.length} >>\nstream\n${stream}\nendstream`,
+    '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>',
+  ]
+  let pdf = '%PDF-1.4\n'
+  const offsets = []
+  objects.forEach((object, index) => {
+    offsets.push(pdf.length)
+    pdf += `${index + 1} 0 obj\n${object}\nendobj\n`
+  })
+  const xrefStart = pdf.length
+  pdf += `xref\n0 ${objects.length + 1}\n0000000000 65535 f \n`
+  offsets.forEach((offset) => {
+    pdf += `${String(offset).padStart(10, '0')} 00000 n \n`
+  })
+  pdf += `trailer\n<< /Size ${objects.length + 1} /Root 1 0 R >>\nstartxref\n${xrefStart}\n%%EOF\n`
+  return Buffer.from(pdf, 'latin1')
+}
+
 module.exports = (req, res, next) => {
   if (req.method === 'POST' && req.path === '/token') {
     return readJsonBody(req, (body) => handleToken(req, res, body))
+  }
+  const statementMatch = req.method === 'GET' && req.path.match(/^\/statement\/([A-Za-z0-9-]{1,64})$/)
+  if (statementMatch) {
+    const pdf = statementPdf(statementMatch[1])
+    res.status(200)
+    res.set('Content-Type', 'application/pdf')
+    res.set('Content-Length', String(pdf.length))
+    return res.end(pdf)
   }
   next()
 }
