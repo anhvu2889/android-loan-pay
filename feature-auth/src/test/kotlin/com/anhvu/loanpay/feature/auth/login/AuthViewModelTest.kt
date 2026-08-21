@@ -1,11 +1,17 @@
 package com.anhvu.loanpay.feature.auth.login
 
+import com.anhvu.loanpay.domain.auth.LoginMode
+import com.anhvu.loanpay.domain.auth.LoginModeProvider
+import com.anhvu.loanpay.domain.auth.OAuthAuthorizationRequest
+import com.anhvu.loanpay.domain.auth.OAuthClient
 import com.anhvu.loanpay.domain.error.DomainError
 import com.anhvu.loanpay.domain.repository.AuthRepository
 import com.anhvu.loanpay.domain.repository.SessionStore
 import com.anhvu.loanpay.domain.repository.SessionToken
 import com.anhvu.loanpay.domain.session.SessionController
 import com.anhvu.loanpay.domain.session.SessionState
+import com.anhvu.loanpay.feature.auth.oauth.OAuthCallback
+import com.anhvu.loanpay.feature.auth.oauth.OAuthCallbackStore
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
@@ -94,11 +100,49 @@ class AuthViewModelTest {
         override suspend fun appForegrounded() = Unit
     }
 
+    private class FakeOAuthClient : OAuthClient {
+        var failWith: DomainError? = null
+        var exchanged = mutableListOf<Pair<String, String>>()
+
+        override suspend fun beginAuthorization(): OAuthAuthorizationRequest =
+            OAuthAuthorizationRequest(authorizeUrl = "http://idp/authorize?state=s1", state = "s1")
+
+        override suspend fun completeAuthorization(
+            code: String,
+            state: String,
+        ): SessionToken {
+            exchanged += code to state
+            failWith?.let { throw it }
+            return SessionToken(value = "oauth-token", expiresAt = Instant.EPOCH)
+        }
+    }
+
+    private class FakeLoginModeProvider : LoginModeProvider {
+        private val modeFlow = MutableStateFlow(LoginMode.STUB)
+
+        override val mode: Flow<LoginMode> = modeFlow
+
+        override suspend fun set(mode: LoginMode) {
+            modeFlow.value = mode
+        }
+    }
+
     private val authRepository = FakeAuthRepository()
     private val sessionStore = FakeSessionStore()
     private val sessionController = FakeSessionController()
+    private val oauthClient = FakeOAuthClient()
+    private val loginModeProvider = FakeLoginModeProvider()
+    private val callbackStore = OAuthCallbackStore()
 
-    private fun viewModel() = AuthViewModel(authRepository, sessionStore, sessionController)
+    private fun viewModel() =
+        AuthViewModel(
+            authRepository,
+            sessionStore,
+            sessionController,
+            oauthClient,
+            loginModeProvider,
+            callbackStore,
+        )
 
     @Test
     fun `successful login saves the token and moves to the biometric gate`() =
@@ -204,5 +248,44 @@ class AuthViewModelTest {
             advanceUntilIdle()
 
             assertTrue(vm.state.value is AuthUiState.BiometricGate)
+        }
+
+    @Test
+    fun `the login mode from the provider reaches the form`() =
+        runTest(dispatcher) {
+            loginModeProvider.set(LoginMode.OAUTH)
+            val vm = viewModel()
+            advanceUntilIdle()
+
+            assertEquals(LoginMode.OAUTH, (vm.state.value as AuthUiState.LoginForm).loginMode)
+        }
+
+    @Test
+    fun `a validated callback is exchanged and lands on the biometric gate`() =
+        runTest(dispatcher) {
+            val vm = viewModel()
+            advanceUntilIdle()
+
+            callbackStore.publish(OAuthCallback(code = "code-12345678", state = "s1"))
+            advanceUntilIdle()
+
+            assertEquals("code-12345678" to "s1", oauthClient.exchanged.single())
+            assertEquals("oauth-token", sessionStore.saved.single().value)
+            assertTrue(vm.state.value is AuthUiState.BiometricGate)
+        }
+
+    @Test
+    fun `a rejected exchange returns to the form with the error`() =
+        runTest(dispatcher) {
+            oauthClient.failWith = DomainError.Unauthorized
+            val vm = viewModel()
+            advanceUntilIdle()
+
+            callbackStore.publish(OAuthCallback(code = "code-12345678", state = "stale-state"))
+            advanceUntilIdle()
+
+            val form = vm.state.value as AuthUiState.LoginForm
+            assertEquals(DomainError.Unauthorized, form.error)
+            assertTrue(sessionStore.saved.isEmpty())
         }
 }

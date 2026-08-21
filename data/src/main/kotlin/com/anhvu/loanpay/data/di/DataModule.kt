@@ -14,6 +14,10 @@ import com.anhvu.loanpay.data.environment.SwitchingPaymentRepository
 import com.anhvu.loanpay.data.fake.FakeAuthRepository
 import com.anhvu.loanpay.data.flags.DataStoreFeatureFlagProvider
 import com.anhvu.loanpay.data.logging.LogcatLogger
+import com.anhvu.loanpay.data.oauth.DataStoreLoginModeProvider
+import com.anhvu.loanpay.data.oauth.OAuthFlowCoordinator
+import com.anhvu.loanpay.data.oauth.SwitchingTokenExchanger
+import com.anhvu.loanpay.data.oauth.TokenExchanger
 import com.anhvu.loanpay.data.outbox.FileOutboxStorage
 import com.anhvu.loanpay.data.outbox.OutboxDelivery
 import com.anhvu.loanpay.data.outbox.OutboxStorage
@@ -23,6 +27,8 @@ import com.anhvu.loanpay.data.outbox.WorkManagerOutboxScheduler
 import com.anhvu.loanpay.data.security.KeystoreSessionStore
 import com.anhvu.loanpay.data.session.SessionManager
 import com.anhvu.loanpay.domain.analytics.AnalyticsClient
+import com.anhvu.loanpay.domain.auth.LoginModeProvider
+import com.anhvu.loanpay.domain.auth.OAuthClient
 import com.anhvu.loanpay.domain.connectivity.ConnectivityMonitor
 import com.anhvu.loanpay.domain.flags.FeatureFlagProvider
 import com.anhvu.loanpay.domain.logging.AppLogger
@@ -101,6 +107,15 @@ internal abstract class DataModule {
 
     @Binds
     abstract fun bindStatementDownloads(impl: WorkManagerStatementDownloads): StatementDownloads
+
+    @Binds
+    abstract fun bindOAuthClient(impl: OAuthFlowCoordinator): OAuthClient
+
+    @Binds
+    abstract fun bindTokenExchanger(impl: SwitchingTokenExchanger): TokenExchanger
+
+    @Binds
+    abstract fun bindLoginModeProvider(impl: DataStoreLoginModeProvider): LoginModeProvider
 
     @Binds
     abstract fun bindConnectivityMonitor(impl: AndroidConnectivityMonitor): ConnectivityMonitor

@@ -21,6 +21,7 @@ import dagger.hilt.components.SingletonComponent
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import java.security.SecureRandom
 import java.time.Instant
 import java.util.UUID
 import javax.inject.Singleton
@@ -41,6 +42,11 @@ internal object DataProvidersModule {
     @Provides
     @Singleton
     fun provideClock(): AppClock = AppClock { Instant.now() }
+
+    /** One CSPRNG for PKCE verifiers and OAuth state — the seam tests replace. */
+    @Provides
+    @Singleton
+    fun provideSecureRandom(): SecureRandom = SecureRandom()
 
     /**
      * FINTECH: UUIDv4 per key — unguessable and collision-free. The generator

@@ -1,5 +1,6 @@
 package com.anhvu.loanpay.feature.auth.login
 
+import com.anhvu.loanpay.domain.auth.LoginMode
 import com.anhvu.loanpay.domain.error.DomainError
 
 /**
@@ -12,6 +13,8 @@ sealed interface AuthUiState {
         val password: String = "",
         val submitting: Boolean = false,
         val error: DomainError? = null,
+        /** STUB shows the credentials form; OAUTH shows the browser hand-off. */
+        val loginMode: LoginMode = LoginMode.STUB,
     ) : AuthUiState {
         val canSubmit: Boolean = username.isNotBlank() && password.isNotBlank() && !submitting
     }
@@ -34,6 +37,9 @@ sealed interface AuthAction {
     ) : AuthAction
 
     data object Submit : AuthAction
+
+    /** Opens the mock IdP's /authorize in a Custom Tab (OAuth mode only). */
+    data object StartOAuth : AuthAction
 
     data object BiometricSucceeded : AuthAction
 

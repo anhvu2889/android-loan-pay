@@ -34,12 +34,26 @@ interface TokenApi {
     suspend fun refresh(
         @Body request: TokenRefreshRequestDto,
     ): TokenPairDto
+
+    /** The PKCE redemption: same endpoint, authorization_code grant. */
+    @POST("token")
+    suspend fun exchange(
+        @Body request: AuthorizationCodeRequestDto,
+    ): TokenPairDto
 }
 
 @Serializable
 data class TokenRefreshRequestDto(
     @SerialName("grant_type") val grantType: String = "refresh_token",
     @SerialName("refresh_token") val refreshToken: String,
+)
+
+@Serializable
+data class AuthorizationCodeRequestDto(
+    @SerialName("grant_type") val grantType: String = "authorization_code",
+    @SerialName("code") val code: String,
+    @SerialName("code_verifier") val codeVerifier: String,
+    @SerialName("redirect_uri") val redirectUri: String,
 )
 
 @Serializable

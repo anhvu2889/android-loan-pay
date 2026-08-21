@@ -52,6 +52,14 @@ sealed interface DeepLinkResult {
         val intent: NavigationIntent,
     ) : DeepLinkResult
 
+    /**
+     * Fully consumed by its handler with NOTHING to navigate — the OAuth
+     * callback is the canonical case: the returning browser already lands
+     * on the screen that is waiting, and the payload was handed to it
+     * out-of-band.
+     */
+    data object Consumed : DeepLinkResult
+
     data object NotRecognized : DeepLinkResult
 }
 

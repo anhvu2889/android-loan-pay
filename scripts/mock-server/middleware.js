@@ -20,8 +20,12 @@ const crypto = require('crypto')
 
 const issuedRefreshTokens = new Set()
 const consumedRefreshTokens = new Set()
+// code → the code_challenge it was authorized with (single-use)
+const pendingAuthorizationCodes = new Map()
 
 const REFRESH_TOKEN_SHAPE = /^[A-Za-z0-9._~-]{20,512}$/
+const TOKEN_SHAPE = /^[A-Za-z0-9._~-]{8,256}$/
+const REDIRECT_URI = 'loanpay://oauth/callback'
 
 function issuePair() {
   const pair = {
@@ -34,10 +38,7 @@ function issuePair() {
   return pair
 }
 
-function handleToken(req, res, body) {
-  if (body.grant_type !== 'refresh_token') {
-    return res.status(400).jsonp({ error: 'unsupported_grant_type' })
-  }
+function handleRefreshGrant(res, body) {
   const refreshToken = body.refresh_token
   const wellFormed = typeof refreshToken === 'string' && REFRESH_TOKEN_SHAPE.test(refreshToken)
   if (!wellFormed || consumedRefreshTokens.has(refreshToken)) {
@@ -46,6 +47,46 @@ function handleToken(req, res, body) {
   issuedRefreshTokens.delete(refreshToken)
   consumedRefreshTokens.add(refreshToken)
   return res.status(200).jsonp(issuePair())
+}
+
+// The PKCE check, like a real IdP: the code must exist (single-use) and the
+// presented verifier must hash — BASE64URL(SHA256(verifier)) — to the exact
+// challenge the code was authorized with.
+function handleAuthorizationCodeGrant(res, body) {
+  const { code, code_verifier: verifier, redirect_uri: redirectUri } = body
+  const challenge = pendingAuthorizationCodes.get(code)
+  pendingAuthorizationCodes.delete(code)
+  if (!challenge || redirectUri !== REDIRECT_URI || typeof verifier !== 'string') {
+    return res.status(401).jsonp({ error: 'invalid_grant' })
+  }
+  const hashed = crypto.createHash('sha256').update(verifier, 'ascii').digest('base64url')
+  if (hashed !== challenge) {
+    return res.status(401).jsonp({ error: 'invalid_grant' })
+  }
+  return res.status(200).jsonp(issuePair())
+}
+
+function handleToken(req, res, body) {
+  if (body.grant_type === 'refresh_token') return handleRefreshGrant(res, body)
+  if (body.grant_type === 'authorization_code') return handleAuthorizationCodeGrant(res, body)
+  return res.status(400).jsonp({ error: 'unsupported_grant_type' })
+}
+
+// GET /authorize — the browser leg. A real IdP would show a login page;
+// the mock trusts the arrival and redirects straight back with a code.
+function handleAuthorize(req, res) {
+  const q = req.query || {}
+  const valid =
+    q.response_type === 'code' &&
+    q.client_id === 'loanpay-android' &&
+    q.redirect_uri === REDIRECT_URI &&
+    typeof q.state === 'string' && TOKEN_SHAPE.test(q.state) &&
+    typeof q.code_challenge === 'string' && TOKEN_SHAPE.test(q.code_challenge) &&
+    q.code_challenge_method === 'S256'
+  if (!valid) return res.status(400).jsonp({ error: 'invalid_request' })
+  const code = `mock-code-${crypto.randomUUID()}`
+  pendingAuthorizationCodes.set(code, q.code_challenge)
+  return res.redirect(302, `${REDIRECT_URI}?code=${code}&state=${q.state}`)
 }
 
 // The CLI mounts middlewares ahead of json-server's own body parser, so the
@@ -93,6 +134,9 @@ function statementPdf(loanId) {
 module.exports = (req, res, next) => {
   if (req.method === 'POST' && req.path === '/token') {
     return readJsonBody(req, (body) => handleToken(req, res, body))
+  }
+  if (req.method === 'GET' && req.path === '/authorize') {
+    return handleAuthorize(req, res)
   }
   const statementMatch = req.method === 'GET' && req.path.match(/^\/statement\/([A-Za-z0-9-]{1,64})$/)
   if (statementMatch) {

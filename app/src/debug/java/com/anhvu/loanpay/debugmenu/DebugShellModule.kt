@@ -31,4 +31,8 @@ internal abstract class DebugShellModule {
     @Binds
     @IntoSet
     abstract fun bindEnvironmentSection(impl: EnvironmentSection): DebugMenuSection
+
+    @Binds
+    @IntoSet
+    abstract fun bindLoginModeSection(impl: LoginModeSection): DebugMenuSection
 }

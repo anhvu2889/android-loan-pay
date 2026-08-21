@@ -29,6 +29,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.fragment.app.FragmentActivity
+import com.anhvu.loanpay.domain.auth.LoginMode
 import com.anhvu.loanpay.featurekit.components.PrimaryButton
 import com.anhvu.loanpay.featurekit.theme.LoanPayTheme
 
@@ -60,6 +61,10 @@ private fun LoginForm(
     onAction: (AuthAction) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    if (state.loginMode == LoginMode.OAUTH) {
+        OAuthLogin(state = state, onAction = onAction, modifier = modifier)
+        return
+    }
     Column(
         modifier = modifier.fillMaxSize().padding(24.dp).testTag("login_form"),
         verticalArrangement = Arrangement.Center,
@@ -93,6 +98,44 @@ private fun LoginForm(
             enabled = state.canSubmit,
             loading = state.submitting,
             testTag = "login_submit",
+            modifier = Modifier.fillMaxWidth().padding(top = 24.dp),
+        )
+    }
+}
+
+/**
+ * The OAuth front door: one button that hands off to the mock IdP in a
+ * Custom Tab. The code + state come back through the hardened
+ * loanpay://oauth/callback deep link; this screen just waits.
+ */
+@Composable
+private fun OAuthLogin(
+    state: AuthUiState.LoginForm,
+    onAction: (AuthAction) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Column(
+        modifier = modifier.fillMaxSize().padding(24.dp).testTag("oauth_login"),
+        verticalArrangement = Arrangement.Center,
+    ) {
+        Text(text = "Welcome to LoanPay", style = MaterialTheme.typography.headlineSmall)
+        Text(
+            text = "Sign in securely in your browser. You'll come straight back here.",
+            style = MaterialTheme.typography.bodyMedium,
+            modifier = Modifier.padding(top = 8.dp),
+        )
+        if (state.error != null) {
+            Text(
+                text = state.error.userMessage,
+                color = MaterialTheme.colorScheme.error,
+                modifier = Modifier.padding(top = 8.dp).testTag("oauth_error"),
+            )
+        }
+        PrimaryButton(
+            text = "Sign in with LoanPay ID",
+            onClick = { onAction(AuthAction.StartOAuth) },
+            loading = state.submitting,
+            testTag = "oauth_signin",
             modifier = Modifier.fillMaxWidth().padding(top = 24.dp),
         )
     }
