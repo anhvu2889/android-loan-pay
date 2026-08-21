@@ -30,6 +30,14 @@ internal object RemoteModule {
     private const val BASE_URL = "http://10.0.2.2:3000/"
 
     /**
+     * ARCH: division of labor with the network_security_config. The config
+     * is the FLOOR — a manifest-level guarantee that no connection from this
+     * app speaks cleartext in release, whoever opens it and wherever it
+     * goes. Pinning is the CEILING — a per-host tightening that says even a
+     * "valid" certificate for OUR host is rejected unless we issued it.
+     * Neither replaces the other: the config cannot bind us to a key, and
+     * the pinner never sees hosts it doesn't list.
+     *
      * FINTECH: certificate pinning via SPKI hashes. Two pins ALWAYS — the
      * active key and a backup whose private key sits offline. Pinning without
      * a rotation plan is a scheduled outage: the day the cert rotates without

@@ -44,6 +44,7 @@ phones, root access, the recents switcher.
 |---|---|---|
 | MITM with a "trusted" CA | SPKI certificate pinning, active + offline backup pin; pin failure is its own error, never shown as a network blip | `RemoteModule.certificatePinner`, `ErrorMapper` → `DomainError.PinningFailure` |
 | Cleartext interception | No cleartext anywhere in release; debug allows only 10.0.2.2 for the mock | `app/src/main/res/xml/network_security_config.xml` (+ debug override) |
+| Config/pinning division of labor | The network_security_config is the FLOOR (no cleartext from any code path in release — a manifest guarantee, see the release checklist); pinning is the CEILING (our host only accepts our keys). One is app-wide policy, the other per-host identity — neither substitutes for the other | `network_security_config.xml` + `RemoteModule.certificatePinner` (`// ARCH:` at the site) |
 | Token theft from storage | AES/GCM under a non-exportable Keystore key; ciphertext at rest — the refresh token (which can mint whole sessions) gets the same treatment as the access token | `KeystoreCipher`, `KeystoreSessionStore` |
 | Thundering-herd token refresh | Single-flight 401 recovery: one Mutex-guarded `/token` flight for N concurrent failures, waiters re-read and replay; a REJECTED refresh ends the session through the one logout sweep, and refresh tokens are single-use (rotation) | `TokenRefreshAuthenticator` (wire-tested), `FakeAuthRepository` |
 | Cache scraped from disk | Same Keystore key encrypts the loan-book cache file | `FileLoanCache` |
