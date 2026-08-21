@@ -3,6 +3,10 @@ package com.anhvu.loanpay.data.di
 import com.anhvu.loanpay.data.remote.AuthInterceptor
 import com.anhvu.loanpay.data.remote.CorrelationIdInterceptor
 import com.anhvu.loanpay.data.remote.LoanPayApi
+import com.anhvu.loanpay.data.remote.RemoteTokenRefresher
+import com.anhvu.loanpay.data.remote.TokenApi
+import com.anhvu.loanpay.data.remote.TokenRefreshAuthenticator
+import com.anhvu.loanpay.data.remote.TokenRefresher
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -52,16 +56,50 @@ internal object RemoteModule {
     fun provideOkHttpClient(
         authInterceptor: AuthInterceptor,
         correlationIdInterceptor: CorrelationIdInterceptor,
+        tokenRefreshAuthenticator: TokenRefreshAuthenticator,
     ): OkHttpClient =
         OkHttpClient
             .Builder()
             .addInterceptor(authInterceptor)
             .addInterceptor(correlationIdInterceptor)
+            // One bounded 401 recovery (refresh + replay) before the session
+            // teardown; see TokenRefreshAuthenticator.
+            .authenticator(tokenRefreshAuthenticator)
             .certificatePinner(certificatePinner)
             // WHY: no body-logging interceptor even in debug — response bodies
             // are loan books full of PII; logcat is not a place for them.
             .callTimeout(CALL_TIMEOUT_SECONDS, TimeUnit.SECONDS)
             .build()
+
+    /**
+     * The /token exchange rides a BARE client: pinned and correlation-id'd
+     * like every connection to our host, but with no AuthInterceptor (a
+     * refresh must not carry the bearer it replaces) and no Authenticator
+     * (a rejected refresh must not recurse into 401 recovery).
+     */
+    @Provides
+    @Singleton
+    fun provideTokenApi(correlationIdInterceptor: CorrelationIdInterceptor): TokenApi {
+        val client =
+            OkHttpClient
+                .Builder()
+                .addInterceptor(correlationIdInterceptor)
+                .certificatePinner(certificatePinner)
+                .callTimeout(CALL_TIMEOUT_SECONDS, TimeUnit.SECONDS)
+                .build()
+        val json = Json { ignoreUnknownKeys = true }
+        return Retrofit
+            .Builder()
+            .baseUrl(BASE_URL)
+            .client(client)
+            .addConverterFactory(json.asConverterFactory("application/json".toMediaType()))
+            .build()
+            .create(TokenApi::class.java)
+    }
+
+    @Provides
+    @Singleton
+    fun provideTokenRefresher(impl: RemoteTokenRefresher): TokenRefresher = impl
 
     @Provides
     @Singleton
