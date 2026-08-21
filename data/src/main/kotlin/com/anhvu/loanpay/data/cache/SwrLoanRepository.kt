@@ -8,8 +8,6 @@ import com.anhvu.loanpay.domain.logging.LogCategory
 import com.anhvu.loanpay.domain.model.Loan
 import com.anhvu.loanpay.domain.model.LoanId
 import com.anhvu.loanpay.domain.model.Page
-import com.anhvu.loanpay.domain.model.PageRequest
-import com.anhvu.loanpay.domain.repository.LoanRepository
 import com.anhvu.loanpay.domain.repository.LoanSnapshots
 import com.anhvu.loanpay.domain.time.AppClock
 import kotlinx.coroutines.flow.Flow
@@ -19,9 +17,9 @@ import javax.inject.Singleton
 
 /**
  * The stale-while-revalidate DECORATOR: LoanSnapshots implemented over the
- * plain LoanRepository plus a cache. The network repository doesn't know it's
- * being cached; the ViewModel doesn't know where snapshots come from — the
- * decorator is the only place both truths meet.
+ * conditional read seam plus a cache. The network repository doesn't know
+ * it's being cached; the ViewModel doesn't know where snapshots come from —
+ * the decorator is the only place both truths meet.
  * // VS-IOS: the iOS twin decorates its repository protocol identically; the
  * pattern survives translation untouched.
  */
@@ -29,7 +27,7 @@ import javax.inject.Singleton
 class SwrLoanRepository
     @Inject
     constructor(
-        private val network: LoanRepository,
+        private val network: ConditionalLoanReads,
         private val cache: LoanCache,
         private val clock: AppClock,
         private val logger: AppLogger,
@@ -37,15 +35,17 @@ class SwrLoanRepository
         override fun firstPage(): Flow<Snapshot<Page<Loan>>> =
             swr(
                 readCache = { cache.readFirstPage() },
-                fetch = { network.loans(PageRequest.first) },
-                writeCache = { page -> cache.writeFirstPage(page, clock.now()) },
+                fetch = { etag -> network.firstPage(ifNoneMatch = etag) },
+                writeCache = { page, etag -> cache.writeFirstPage(page, clock.now(), etag) },
+                touchCache = { cache.touchFirstPage(clock.now()) },
             )
 
         override fun loan(id: LoanId): Flow<Snapshot<Loan>> =
             swr(
                 readCache = { cache.readLoan(id) },
-                fetch = { network.loan(id) },
-                writeCache = { loan -> cache.writeLoan(loan, clock.now()) },
+                fetch = { etag -> network.loan(id, ifNoneMatch = etag) },
+                writeCache = { loan, etag -> cache.writeLoan(loan, clock.now(), etag) },
+                touchCache = { cache.touchLoan(id, clock.now()) },
             )
 
         override suspend fun invalidate() {
@@ -59,8 +59,9 @@ class SwrLoanRepository
          */
         private fun <T> swr(
             readCache: suspend () -> CacheEntry<T>?,
-            fetch: suspend () -> T,
-            writeCache: suspend (T) -> Unit,
+            fetch: suspend (String?) -> ConditionalResult<T>,
+            writeCache: suspend (T, String?) -> Unit,
+            touchCache: suspend () -> Unit,
         ): Flow<Snapshot<T>> =
             flow {
                 val cached = readCache()
@@ -68,9 +69,23 @@ class SwrLoanRepository
                     emit(Snapshot(cached.value, Origin.Cache(cached.storedAt)))
                 }
                 try {
-                    val fresh = fetch()
-                    writeCache(fresh)
-                    emit(Snapshot(fresh, Origin.Network))
+                    // The cached entry's validator rides as If-None-Match; a
+                    // cache miss (or a validator-less entry) degrades to a
+                    // plain fetch.
+                    when (val result = fetch(cached?.etag)) {
+                        is ConditionalResult.Changed -> {
+                            writeCache(result.value, result.etag)
+                            emit(Snapshot(result.value, Origin.Network))
+                        }
+                        ConditionalResult.NotModified -> {
+                            // WHY: 304 — the server confirmed the bytes we
+                            // already hold. Freshness advances, no body was
+                            // shipped, the serializer never ran, and the flow
+                            // emits nothing new: the cached emission above IS
+                            // the current truth.
+                            touchCache()
+                        }
+                    }
                 } catch (error: DomainError) {
                     // WHY: stale-if-error. With a cached emission already out,
                     // an error screen would REPLACE data with noise; without

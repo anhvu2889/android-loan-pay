@@ -3,6 +3,7 @@ package com.anhvu.loanpay.data.remote
 import com.anhvu.loanpay.data.dto.LoanDto
 import com.anhvu.loanpay.data.dto.PaymentMethodDto
 import kotlinx.serialization.Serializable
+import retrofit2.Response
 import retrofit2.http.Body
 import retrofit2.http.GET
 import retrofit2.http.Header
@@ -27,10 +28,27 @@ interface LoanPayApi {
     @GET("loans")
     suspend fun loans(): List<LoanDto>
 
+    /**
+     * The revalidation shape: Response<T> (not T) because a 304 has NO body —
+     * the repository must see the status code and the ETag header, and the
+     * converter must never run. Retrofit omits the header when
+     * [ifNoneMatch] is null, which is exactly the plain-fetch degradation.
+     */
+    @GET("loans")
+    suspend fun loansIfChanged(
+        @Header("If-None-Match") ifNoneMatch: String?,
+    ): Response<List<LoanDto>>
+
     @GET("loans/{id}")
     suspend fun loan(
         @Path("id") id: String,
     ): LoanDto
+
+    @GET("loans/{id}")
+    suspend fun loanIfChanged(
+        @Path("id") id: String,
+        @Header("If-None-Match") ifNoneMatch: String?,
+    ): Response<LoanDto>
 
     @GET("paymentMethods")
     suspend fun paymentMethods(): List<PaymentMethodDto>

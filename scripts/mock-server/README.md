@@ -37,5 +37,8 @@ flag.)
   refresh pair, OAuth-style (`grant_type=refresh_token`, snake_case JSON).
   Refresh tokens are single-use: reuse of a consumed token returns 401,
   which is how you demo the "refresh rejected → session ends" path.
+- `GET /loans` serves `ETag` and answers `If-None-Match` with `304` out of
+  the box (json-server 0.17 rides on Express, whose weak-ETag handling is
+  on by default) — the app's cache revalidation works against it unchanged.
 - Cleartext HTTP to `10.0.2.2` is allowed in **debug builds only** (see
   `app/src/debug/res/xml/network_security_config.xml`).

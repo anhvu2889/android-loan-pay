@@ -57,6 +57,7 @@ class FileLoanCache
                             isLast = page.isLast,
                         ),
                     storedAt = Instant.ofEpochMilli(page.storedAtEpochMillis),
+                    etag = page.etag,
                 )
             }.getOrNull() // A corrupt cache is a cache MISS, never a crash.
         }
@@ -64,6 +65,7 @@ class FileLoanCache
         override suspend fun writeFirstPage(
             page: Page<Loan>,
             storedAt: Instant,
+            etag: String?,
         ) {
             val store = readStore() ?: CacheStore()
             writeStore(
@@ -73,6 +75,7 @@ class FileLoanCache
                             loans = page.items.map { it.toDto() },
                             isLast = page.isLast,
                             storedAtEpochMillis = storedAt.toEpochMilli(),
+                            etag = etag,
                         ),
                 ),
             )
@@ -84,6 +87,7 @@ class FileLoanCache
                 CacheEntry(
                     value = cached.loan.toDomain(),
                     storedAt = Instant.ofEpochMilli(cached.storedAtEpochMillis),
+                    etag = cached.etag,
                 )
             }.getOrNull()
         }
@@ -91,6 +95,7 @@ class FileLoanCache
         override suspend fun writeLoan(
             loan: Loan,
             storedAt: Instant,
+            etag: String?,
         ) {
             val store = readStore() ?: CacheStore()
             writeStore(
@@ -102,8 +107,30 @@ class FileLoanCache
                                     CachedLoan(
                                         loan = loan.toDto(),
                                         storedAtEpochMillis = storedAt.toEpochMilli(),
+                                        etag = etag,
                                     )
                             ),
+                ),
+            )
+        }
+
+        override suspend fun touchFirstPage(freshAt: Instant) {
+            val store = readStore() ?: return
+            val page = store.firstPage ?: return
+            // Only the timestamp moves — the cached DTOs are re-encrypted as
+            // they are; no response body existed to deserialize.
+            writeStore(store.copy(firstPage = page.copy(storedAtEpochMillis = freshAt.toEpochMilli())))
+        }
+
+        override suspend fun touchLoan(
+            id: LoanId,
+            freshAt: Instant,
+        ) {
+            val store = readStore() ?: return
+            val cached = store.loans[id.value] ?: return
+            writeStore(
+                store.copy(
+                    loans = store.loans + (id.value to cached.copy(storedAtEpochMillis = freshAt.toEpochMilli())),
                 ),
             )
         }
@@ -165,10 +192,13 @@ internal data class CachedPage(
     val loans: List<LoanDto>,
     val isLast: Boolean,
     val storedAtEpochMillis: Long,
+    /** Defaulted so caches written before validators existed still decode. */
+    val etag: String? = null,
 )
 
 @Serializable
 internal data class CachedLoan(
     val loan: LoanDto,
     val storedAtEpochMillis: Long,
+    val etag: String? = null,
 )

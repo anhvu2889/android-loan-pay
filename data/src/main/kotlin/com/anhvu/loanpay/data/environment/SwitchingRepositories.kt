@@ -1,5 +1,7 @@
 package com.anhvu.loanpay.data.environment
 
+import com.anhvu.loanpay.data.cache.ConditionalLoanReads
+import com.anhvu.loanpay.data.cache.ConditionalResult
 import com.anhvu.loanpay.data.fake.FakeLoanApplicationRepository
 import com.anhvu.loanpay.data.fake.FakeLoanRepository
 import com.anhvu.loanpay.data.fake.FakePaymentRepository
@@ -38,8 +40,19 @@ class SwitchingLoanRepository
         private val fake: FakeLoanRepository,
         private val remote: RetrofitLoanRepository,
         private val environment: EnvironmentProvider,
-    ) : LoanRepository {
+    ) : LoanRepository,
+        ConditionalLoanReads {
         private val current: LoanRepository
+            get() =
+                when (environment.environment.value) {
+                    AppEnvironment.FAKE_IN_PROCESS -> fake
+                    AppEnvironment.REMOTE_LOCALHOST -> remote
+                }
+
+        // Both backends serve the conditional shape, so the SWR decorator's
+        // revalidation works identically against either — the environment
+        // switch cannot change caching semantics.
+        private val currentConditional: ConditionalLoanReads
             get() =
                 when (environment.environment.value) {
                     AppEnvironment.FAKE_IN_PROCESS -> fake
@@ -51,6 +64,14 @@ class SwitchingLoanRepository
         override suspend fun loan(id: LoanId): Loan = current.loan(id)
 
         override suspend fun search(query: String): List<Loan> = current.search(query)
+
+        override suspend fun firstPage(ifNoneMatch: String?): ConditionalResult<Page<Loan>> =
+            currentConditional.firstPage(ifNoneMatch)
+
+        override suspend fun loan(
+            id: LoanId,
+            ifNoneMatch: String?,
+        ): ConditionalResult<Loan> = currentConditional.loan(id, ifNoneMatch)
     }
 
 @Singleton

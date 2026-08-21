@@ -1,6 +1,7 @@
 package com.anhvu.loanpay.data.di
 
 import com.anhvu.loanpay.data.analytics.ConsoleAnalytics
+import com.anhvu.loanpay.data.cache.ConditionalLoanReads
 import com.anhvu.loanpay.data.cache.SwrLoanRepository
 import com.anhvu.loanpay.data.connectivity.AndroidConnectivityMonitor
 import com.anhvu.loanpay.data.environment.SwitchingLoanApplicationRepository
@@ -87,6 +88,9 @@ internal abstract class DataModule {
 
     @Binds
     abstract fun bindLoanSnapshots(impl: SwrLoanRepository): LoanSnapshots
+
+    @Binds
+    abstract fun bindConditionalLoanReads(impl: SwitchingLoanRepository): ConditionalLoanReads
 
     @Binds
     abstract fun bindConnectivityMonitor(impl: AndroidConnectivityMonitor): ConnectivityMonitor
