@@ -30,6 +30,7 @@ teardown and cuts redundant transfer on the refresh-heavy read path.
 |---|---|
 | Token-pair session | `SessionToken` grows a rotating refresh half (Keystore ciphertext like the access half); fake backend + json-server middleware issue and validate pairs single-use |
 | Single-flight refresh | `TokenRefreshAuthenticator`: Mutex + double-checked re-read, replay-once via `priorResponse`, rejected refresh runs the existing logout sweep; wire-tested (one `/token` for N concurrent 401s, byte-identical `Idempotency-Key` on replay) |
+| Conditional GET | ETag beside each two-tier cache entry, `If-None-Match` on revalidation; a 304 re-dates the entry with no body shipped and no serializer run (counting-converter spy); both backends serve the conditional shape |
 
 ## Decision log (scale ⇄ trade-off form)
 
@@ -81,3 +82,9 @@ at a different scale.
     wake. The Authenticator ships OkHttp's replay-once machinery (headers
     intact, `priorResponse` chained); an Interceptor would re-implement
     both the replay and the loop guard by hand. Never cut.
+14. **Hand-rolled ETag over OkHttp's HTTP cache.** OkHttp's cache would do
+    conditional GET transparently — into its own PLAINTEXT files. Rolling
+    the validator by hand keeps the mechanism visible in the SWR decorator
+    and the cached loan book encrypted under our own Keystore key. A cache
+    that didn't hold PII (or didn't need encrypting) flips this back to
+    the platform cache immediately.

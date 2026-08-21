@@ -40,6 +40,7 @@ Legend: **SAME** = same concept, idiomatic spelling differs.
 | Secret storage | Keychain (`ThisDeviceOnly`) | Keystore key + own ciphertext file (`KeystoreCipher`, `KeystoreSessionStore`) | DIVERGENT — Keychain is storage+crypto in one API; Android splits keys (Keystore) from storage (yours) |
 | Auth-bound keys | Keychain access control (`biometryCurrentSet`) | `setUserAuthenticationRequired` (deliberately NOT set — session-level gate instead, see SECURITY.md) | SAME concept — both twins chose the session-level gate |
 | File-at-rest protection | FileProtection classes (OS encrypts by lock state) | app-managed AES/GCM via Keystore (`FileLoanCache`) | DIVERGENT — iOS ties file crypto to device lock automatically; Android hands you a key and a decision |
+| Conditional GET revalidation | hand-rolled ETag/If-None-Match beside the protected cache | hand-rolled ETag/If-None-Match beside the encrypted cache (`ConditionalLoanReads`, the 304 path in `SwrLoanRepository`) | SAME by choice — both platforms ship a transparent HTTP cache (URLCache / OkHttp Cache) that writes its own plaintext files; both twins hand-roll the validator so the mechanism stays visible and the cached loan book stays under their own encryption |
 | App-switcher privacy | `scenePhase` + `privacySensitive` redaction | `FLAG_SECURE` on pause (`MainActivity`) | DIVERGENT — iOS REDACTS content (per-view opt-in, keeps context); Android BLANKS the window (coarse, cannot miss a view) |
 
 ## Navigation

@@ -1,6 +1,6 @@
 # TESTING.md
 
-154 unit tests across 8 modules; zero real delays, zero flakiness by
+161 unit tests across 8 modules; zero real delays, zero flakiness by
 construction. `./gradlew build` runs everything plus ktlint and detekt.
 
 ## The two testing philosophies

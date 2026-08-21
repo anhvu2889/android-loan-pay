@@ -34,11 +34,13 @@ Android Keystore. Money is `BigDecimal` only.
   retry-after-timeout with the byte-identical key, session-expiry recovery),
   remote kill switch.
 - **Offline-first** — stale-while-revalidate cache (two-tier: memory over an
-  encrypted file) behind a repository decorator, "Updated Xm ago" freshness
-  UI, persistent outbox drained on connectivity regain
-  (`ConnectivityManager` → `callbackFlow`), on foregrounding, and under
-  **WorkManager** (periodic + expedited, network-constrained — the flagship
-  `// VS-IOS:` divergence: guarantees vs BGTaskScheduler opportunism).
+  encrypted file) behind a repository decorator with ETag revalidation (a
+  304 re-dates the cache without shipping a body or running the serializer),
+  "Updated Xm ago" freshness UI, persistent outbox drained on connectivity
+  regain (`ConnectivityManager` → `callbackFlow`), on foregrounding, and
+  under **WorkManager** (periodic + expedited, network-constrained — the
+  flagship `// VS-IOS:` divergence: guarantees vs BGTaskScheduler
+  opportunism).
 - **Security layer** — SPKI certificate pinning with backup-pin rotation
   runbook, Keystore-backed session (non-exportable AES/GCM keys) holding an
   access + refresh token pair with single-flight 401 recovery (one `/token`
@@ -49,7 +51,7 @@ Android Keystore. Money is `BigDecimal` only.
 - **Modular by Gradle** — eight modules enforce the dependency graph;
   feature modules expose a single `FeatureEntry` each and never import
   siblings; `:domain` is pure Kotlin/JVM; `:app` is a bare composition root.
-- **154 tests, zero real delays** — `runTest` virtual time first (backoff
+- **161 tests, zero real delays** — `runTest` virtual time first (backoff
   schedules *asserted*, not slept), Turbine for flows, injected clocks,
   scriptable hand-written fakes that route through the real ErrorMapper, and
   MockWebServer integration tests over a real socket (including the
@@ -105,12 +107,12 @@ and resume — exactly once — after auth.
 
 ## Test it
 
-154 tests across eight modules, zero real delays (`runTest` virtual time +
+161 tests across eight modules, zero real delays (`runTest` virtual time +
 injected clocks throughout):
 
 ```bash
 ./gradlew :domain:test                        # 10 — money exactness, error taxonomy
-./gradlew :data:testDebugUnitTest             # 74 — mappers, fakes, cache, outbox, MockWebServer, token refresh
+./gradlew :data:testDebugUnitTest             # 81 — mappers, fakes, cache, outbox, MockWebServer, token refresh, ETag/304
 ./gradlew :feature-kit:testDebugUnitTest      # 14 — formatter, deep-link parsing, dispatcher
 ./gradlew :feature-loans:testDebugUnitTest    # 27 — list VM (pagination, debounce, SWR), form matrix
 ./gradlew :feature-payment:testDebugUnitTest  # 16 — the state machine, key lifecycle

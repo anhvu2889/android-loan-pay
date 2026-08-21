@@ -45,6 +45,17 @@ SWR is a decorator over the repository interface; network path, fake and
 environment switch sit under it unchanged. Without it: cache logic smears
 into every repository method and every test doubles in size.
 
+**Revalidate, don't re-ship.** the 304 path in `SwrLoanRepository` +
+`ConditionalLoanReads`
+The cached entry's ETag rides as If-None-Match; a 304 advances freshness
+with no body on the wire and the serializer never running (proven by a
+counting-converter spy). Without it: every foreground refetch re-ships an
+unchanged loan book — paid for in radio, battery and decode time on
+exactly the low-end devices this app targets.
+> "The SWR decorator saves the user from blank screens; the conditional GET
+> saves the radio and the serializer from re-shipping what the encrypted
+> cache already holds."
+
 **The queue owns its retry state.** `data/outbox/PersistentOutbox.kt` +
 `OutboxWorker`
 The worker always returns success; attempts/backoff/FAILED live in the
@@ -122,6 +133,7 @@ one flipped boolean ships failure knobs to production.
 | Add a whole feature | recipe in the final report; contracts in `feature-kit/contracts/` |
 | Add an error case | `DomainError` → `ErrorMapper` → exhaustive `when`s light up |
 | Understand 401 recovery / token refresh | `TokenRefreshAuthenticator` + its MockWebServer suite |
+| Understand cache revalidation (ETag/304) | `ConditionalLoanReads` → the 304 branch in `SwrLoanRepository` |
 | Add a flag | `FeatureFlag` enum (owner/purpose/removal required) — debug menu picks it up automatically |
 | Add an analytics event | `AnalyticsEvent` sealed set → `ConsoleAnalytics` when forces serialization |
 | Break an endpoint in a demo | debug FAB → Fake backend → per-endpoint knob |
