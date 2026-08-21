@@ -42,5 +42,12 @@ flag.)
   on by default) — the app's cache revalidation works against it unchanged.
 - `GET /statement/<loanId>` (middleware) streams a small valid PDF with
   `Content-Length` set, so the statement download shows real progress.
+- `GET /authorize` + `POST /token` with `grant_type=authorization_code`
+  (middleware) form the mock identity provider for the OAuth + PKCE login:
+  `/authorize` validates the PKCE parameters and 302-redirects straight
+  back to `loanpay://oauth/callback` with a single-use code; the token
+  exchange verifies `BASE64URL(SHA256(code_verifier))` against the exact
+  challenge the code was authorized with. Enable "OAuth login" in the
+  debug menu to drive it from the app.
 - Cleartext HTTP to `10.0.2.2` is allowed in **debug builds only** (see
   `app/src/debug/res/xml/network_security_config.xml`).

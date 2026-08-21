@@ -81,6 +81,14 @@ own token, the last write winning, the rest instantly stale.
 > "N concurrent 401s → 1 refresh, N replays, 0 refresh loops; the legacy
 > teardown is byte-for-byte the failure case, not a removed behavior."
 
+**A stolen code must be worthless.** `data/oauth/PkcePair.kt` +
+`OAuthFlowCoordinator`
+PKCE S256 (challenge = BASE64URL(SHA256(verifier))), verifier never leaves
+the process until the direct token exchange, state echo required, mismatch
+ABORTS the pending flow, codes single-use. Without it: the OAuth redirect
+rides a custom scheme any app on the device can claim — an intercepted
+code would be a full session.
+
 ## Feature layer
 
 **onAction is synchronous.** `feature-payment/…/PaymentViewModel.kt`
@@ -144,6 +152,7 @@ one flipped boolean ships failure knobs to production.
 | Understand 401 recovery / token refresh | `TokenRefreshAuthenticator` + its MockWebServer suite |
 | Understand cache revalidation (ETag/304) | `ConditionalLoanReads` → the 304 branch in `SwrLoanRepository` |
 | Add a background transfer | `StatementDownloadWorker` (queue-owned retry state) + `WorkManagerStatementDownloads` (WorkInfo → status) |
+| Understand the OAuth/PKCE login | `OAuthFlowCoordinator` (begin/complete) → `OAuthCallbackHandler` (hardened redirect) → `LoginModeSection` (debug switch) |
 | Add a flag | `FeatureFlag` enum (owner/purpose/removal required) — debug menu picks it up automatically |
 | Add an analytics event | `AnalyticsEvent` sealed set → `ConsoleAnalytics` when forces serialization |
 | Break an endpoint in a demo | debug FAB → Fake backend → per-endpoint knob |

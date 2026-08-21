@@ -32,6 +32,7 @@ teardown and cuts redundant transfer on the refresh-heavy read path.
 | Single-flight refresh | `TokenRefreshAuthenticator`: Mutex + double-checked re-read, replay-once via `priorResponse`, rejected refresh runs the existing logout sweep; wire-tested (one `/token` for N concurrent 401s, byte-identical `Idempotency-Key` on replay) |
 | Conditional GET | ETag beside each two-tier cache entry, `If-None-Match` on revalidation; a 304 re-dates the entry with no body shipped and no serializer run (counting-converter spy); both backends serve the conditional shape |
 | Statement download | `StatementDownloadWorker`: one-time, network-constrained, expedited-where-permitted; streams the PDF to a temp file and promotes atomically; progress/terminal state via WorkInfo, attempts in the request record (queue-owns-retry-state); LoanDetail row behind the off-by-default `STATEMENT_DOWNLOAD` flag |
+| OAuth2 + PKCE login | Custom Tabs → mock IdP `/authorize` → hardened `loanpay://oauth/callback` (strict grammar, state echo required) → `/token` code+verifier exchange into the existing Keystore session; refresh rides the Slice-1 Authenticator; behind the debug menu's "OAuth login" switch, stub login stays the default |
 
 ## Decision log (scale ⇄ trade-off form)
 
@@ -94,3 +95,9 @@ at a different scale.
     the process, lose the network — the PDF still lands. A plain call in
     the ViewModel is cheaper and right for small, screen-bound fetches;
     a user-visible file with no size ceiling is neither.
+16. **PKCE for the browser login, even against a mock IdP.** The redirect
+    rides a custom scheme any installed app can claim, so the code must be
+    worthless without the in-process verifier — that threat is real
+    regardless of who the IdP is, and any REAL IdP will demand PKCE
+    anyway. Below this scale: the stub login, dev only, which is exactly
+    what the default mode still is.

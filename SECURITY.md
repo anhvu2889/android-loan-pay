@@ -53,6 +53,7 @@ phones, root access, the recents switcher.
 | Walk-up access to an open session | Biometric gate per process + 5-minute backgrounded inactivity timeout → full re-auth | `SessionManager`, `AuthViewModel` |
 | Double charge | Idempotency keys: minted per attempt, byte-identical on retry, header on the wire; payments never auto-retried | `PaymentViewModel`, `PersistentOutbox`, `LoanPayApi` |
 | Hostile deep links | Length cap before parsing; strict per-feature id patterns; unknown → logged (type only) + dropped; money screens always behind auth | `DeepLink.parse`, feature handlers (fuzz-tested) |
+| Authorization-code interception (OAuth redirect) | PKCE (S256): a stolen code is worthless without the in-process verifier; state echo required on the callback (mismatch ABORTS the pending flow); codes and refresh tokens single-use; callback grammar fuzz-tested under the deep-link discipline | `PkcePair`, `OAuthFlowCoordinator`, `OAuthCallbackHandler` |
 | Rooted device | Detect-and-signal: risk TYPE to analytics, dismissible soft warning — never a hard block | `RootDetector`, `AppSessionViewModel` |
 | Committed secrets | Grep-based scanner gating CI | `scripts/secret-scan.sh` |
 | PII in logs/analytics | No-PII rule at the logging seam; analytics carries error/risk TYPES only; serialization errors report key paths, not payloads | `AppLogger`, `AnalyticsClient`, `ErrorMapper` |
@@ -93,7 +94,11 @@ read — accepted, because that attacker can also just look at the screen.
   a solved problem for attackers; the signal's value is in the server-side
   fraud models, not in the check itself.
 - **Fake auth stub.** Login is a stub against the fake backend; a production
-  deployment replaces `AuthRepository` behind the same interface.
+  deployment replaces `AuthRepository` behind the same interface. The OAuth
+  path ships as a PKCE flow end to end against the BUNDLED mock IdP — the
+  protocol machinery (verifier, state echo, single-use codes) is real, the
+  identity provider behind it is not; pointing it at a real IdP is
+  configuration plus a client registration, not new code.
 - **Placeholder pins.** The pinned host and hashes are placeholders until a
   production endpoint exists; the machinery and runbook are real.
 

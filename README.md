@@ -49,11 +49,14 @@ Android Keystore. Money is `BigDecimal` only.
   flight for N concurrent failures, replay with headers intact — wire-tested
   on recorded requests), biometric gate (`BiometricPrompt`), inactivity
   timeout, hardened deep-link parsing (fuzz-tested), best-effort root
-  detection (detect-and-signal), one logout sweep for all PII stores.
+  detection (detect-and-signal), one logout sweep for all PII stores, and an
+  OAuth2 + PKCE login path end to end against the bundled mock IdP (Custom
+  Tabs, S256 challenge, state-echo-or-abort callback, single-use codes) —
+  switchable from the debug menu, stub login remains the default.
 - **Modular by Gradle** — eight modules enforce the dependency graph;
   feature modules expose a single `FeatureEntry` each and never import
   siblings; `:domain` is pure Kotlin/JVM; `:app` is a bare composition root.
-- **164 tests, zero real delays** — `runTest` virtual time first (backoff
+- **176 tests, zero real delays** — `runTest` virtual time first (backoff
   schedules *asserted*, not slept), Turbine for flows, injected clocks,
   scriptable hand-written fakes that route through the real ErrorMapper, and
   MockWebServer integration tests over a real socket (including the
@@ -109,16 +112,16 @@ and resume — exactly once — after auth.
 
 ## Test it
 
-164 tests across eight modules, zero real delays (`runTest` virtual time +
+176 tests across eight modules, zero real delays (`runTest` virtual time +
 injected clocks throughout):
 
 ```bash
 ./gradlew :domain:test                        # 10 — money exactness, error taxonomy
-./gradlew :data:testDebugUnitTest             # 84 — mappers, fakes, cache, outbox, MockWebServer, token refresh, ETag/304, statement download
+./gradlew :data:testDebugUnitTest             # 91 — mappers, fakes, cache, outbox, MockWebServer, token refresh, ETag/304, downloads, PKCE
 ./gradlew :feature-kit:testDebugUnitTest      # 14 — formatter, deep-link parsing, dispatcher
 ./gradlew :feature-loans:testDebugUnitTest    # 27 — list VM (pagination, debounce, SWR), form matrix
 ./gradlew :feature-payment:testDebugUnitTest  # 16 — the state machine, key lifecycle
-./gradlew :feature-auth:testDebugUnitTest     #  7 — login, biometric gate flow
+./gradlew :feature-auth:testDebugUnitTest     # 12 — login (stub + OAuth), biometric gate, callback fuzzing
 ./gradlew :feature-support:testDebugUnitTest  #  2 — deep-link handler
 ./gradlew :app:testDebugUnitTest              #  4 — deep-link router / pending destination
 
