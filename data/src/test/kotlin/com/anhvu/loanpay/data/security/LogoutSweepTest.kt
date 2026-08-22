@@ -25,6 +25,7 @@ class LogoutSweepTest {
         override suspend fun writeFirstPage(
             page: Page<Loan>,
             storedAt: Instant,
+            etag: String?,
         ) = Unit
 
         override suspend fun readLoan(id: LoanId): CacheEntry<Loan>? = null
@@ -32,6 +33,14 @@ class LogoutSweepTest {
         override suspend fun writeLoan(
             loan: Loan,
             storedAt: Instant,
+            etag: String?,
+        ) = Unit
+
+        override suspend fun touchFirstPage(freshAt: Instant) = Unit
+
+        override suspend fun touchLoan(
+            id: LoanId,
+            freshAt: Instant,
         ) = Unit
 
         override suspend fun clear() {

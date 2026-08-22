@@ -1,5 +1,7 @@
 package com.anhvu.loanpay.data.remote
 
+import com.anhvu.loanpay.data.cache.ConditionalLoanReads
+import com.anhvu.loanpay.data.cache.ConditionalResult
 import com.anhvu.loanpay.data.error.ErrorMapper
 import com.anhvu.loanpay.data.error.mappingErrors
 import com.anhvu.loanpay.data.mapper.toDomain
@@ -37,7 +39,8 @@ class RetrofitLoanRepository
     constructor(
         private val api: LoanPayApi,
         private val errorMapper: ErrorMapper,
-    ) : LoanRepository {
+    ) : LoanRepository,
+        ConditionalLoanReads {
         override suspend fun loans(page: PageRequest): Page<Loan> =
             mappingErrors(errorMapper) {
                 val all = api.loans().map { it.toDomain() }
@@ -49,6 +52,44 @@ class RetrofitLoanRepository
         override suspend fun loan(id: LoanId): Loan =
             mappingErrors(errorMapper) {
                 api.loan(id.value).toDomain()
+            }
+
+        override suspend fun firstPage(ifNoneMatch: String?): ConditionalResult<Page<Loan>> =
+            mappingErrors(errorMapper) {
+                conditional(api.loansIfChanged(ifNoneMatch)) { dtos ->
+                    val all = dtos.map { it.toDomain() }
+                    val to = PageRequest.first.size.coerceAtMost(all.size)
+                    Page(items = all.subList(0, to), index = 0, isLast = to == all.size)
+                }
+            }
+
+        override suspend fun loan(
+            id: LoanId,
+            ifNoneMatch: String?,
+        ): ConditionalResult<Loan> =
+            mappingErrors(errorMapper) {
+                conditional(api.loanIfChanged(id.value, ifNoneMatch)) { it.toDomain() }
+            }
+
+        /**
+         * Status gating by hand, because Response<T> opts out of Retrofit's:
+         * 304 short-circuits BEFORE any body handling (there is none), a
+         * non-2xx becomes the same HttpException the plain path throws, and
+         * only a real 2xx body reaches the mapper.
+         */
+        @Suppress("MagicNumber")
+        private fun <D, T> conditional(
+            response: retrofit2.Response<D>,
+            map: (D) -> T,
+        ): ConditionalResult<T> =
+            when {
+                response.code() == 304 -> ConditionalResult.NotModified
+                !response.isSuccessful -> throw retrofit2.HttpException(response)
+                else ->
+                    ConditionalResult.Changed(
+                        value = map(requireNotNull(response.body())),
+                        etag = response.headers()["ETag"],
+                    )
             }
 
         override suspend fun search(query: String): List<Loan> =

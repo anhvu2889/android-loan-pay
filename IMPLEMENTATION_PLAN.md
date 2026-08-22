@@ -21,6 +21,19 @@ commits (not squash — squash rewrites history and breaks the stack above).
 | 13 | feature/security-hardening | #14 | Pinning, encrypted cache, root detection, secret scan, SECURITY.md |
 | 14 | feature/release-docs | #15 | RELEASING.md, release snapshot script + demo train, PARITY.md and this doc set |
 
+## Session continuity & transfer efficiency (as built, on main)
+
+The phase that puts one bounded recovery attempt in front of the session
+teardown and cuts redundant transfer on the refresh-heavy read path.
+
+| Step | Contents |
+|---|---|
+| Token-pair session | `SessionToken` grows a rotating refresh half (Keystore ciphertext like the access half); fake backend + json-server middleware issue and validate pairs single-use |
+| Single-flight refresh | `TokenRefreshAuthenticator`: Mutex + double-checked re-read, replay-once via `priorResponse`, rejected refresh runs the existing logout sweep; wire-tested (one `/token` for N concurrent 401s, byte-identical `Idempotency-Key` on replay) |
+| Conditional GET | ETag beside each two-tier cache entry, `If-None-Match` on revalidation; a 304 re-dates the entry with no body shipped and no serializer run (counting-converter spy); both backends serve the conditional shape |
+| Statement download | `StatementDownloadWorker`: one-time, network-constrained, expedited-where-permitted; streams the PDF to a temp file and promotes atomically; progress/terminal state via WorkInfo, attempts in the request record (queue-owns-retry-state); LoanDetail row behind the off-by-default `STATEMENT_DOWNLOAD` flag |
+| OAuth2 + PKCE login | Custom Tabs → mock IdP `/authorize` → hardened `loanpay://oauth/callback` (strict grammar, state echo required) → `/token` code+verifier exchange into the existing Keystore session; refresh rides the Slice-1 Authenticator; behind the debug menu's "OAuth login" switch, stub login stays the default |
+
 ## Decision log (scale ⇄ trade-off form)
 
 Each entry: the decision, what it buys at this scale, and what it would cost
@@ -65,3 +78,26 @@ at a different scale.
 12. **detekt thresholds tuned, not suppressed**: constructorThreshold 12
     (entities are records), LongMethod 120 (Compose screens), ReturnCount
     guard-clause exclusion — each with the reasoning in `detekt.yml`.
+13. **Single-flight refresh via an OkHttp Authenticator, not an
+    Interceptor.** Earns its cost the moment two requests can 401 at once —
+    which is always: list, summary and detail fan out together on every
+    wake. The Authenticator ships OkHttp's replay-once machinery (headers
+    intact, `priorResponse` chained); an Interceptor would re-implement
+    both the replay and the loop guard by hand. Never cut.
+14. **Hand-rolled ETag over OkHttp's HTTP cache.** OkHttp's cache would do
+    conditional GET transparently — into its own PLAINTEXT files. Rolling
+    the validator by hand keeps the mechanism visible in the SWR decorator
+    and the cached loan book encrypted under our own Keystore key. A cache
+    that didn't hold PII (or didn't need encrypting) flips this back to
+    the platform cache immediately.
+15. **Statement download under WorkManager, not a plain suspending call.**
+    The queue transfers users background through: leave the screen, kill
+    the process, lose the network — the PDF still lands. A plain call in
+    the ViewModel is cheaper and right for small, screen-bound fetches;
+    a user-visible file with no size ceiling is neither.
+16. **PKCE for the browser login, even against a mock IdP.** The redirect
+    rides a custom scheme any installed app can claim, so the code must be
+    worthless without the in-process verifier — that threat is real
+    regardless of who the IdP is, and any REAL IdP will demand PKCE
+    anyway. Below this scale: the stub login, dev only, which is exactly
+    what the default mode still is.

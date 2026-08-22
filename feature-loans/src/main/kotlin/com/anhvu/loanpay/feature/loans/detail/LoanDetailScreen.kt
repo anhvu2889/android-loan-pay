@@ -11,9 +11,12 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.BrokenImage
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -23,6 +26,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import coil3.compose.SubcomposeAsyncImage
 import com.anhvu.loanpay.domain.model.Loan
+import com.anhvu.loanpay.domain.repository.StatementDownloadStatus
 import com.anhvu.loanpay.featurekit.components.AmountText
 import com.anhvu.loanpay.featurekit.components.FreshnessBanner
 import com.anhvu.loanpay.featurekit.components.PrimaryButton
@@ -43,6 +47,9 @@ fun LoanDetailScreen(
     onRetry: () -> Unit,
     onPay: () -> Unit,
     modifier: Modifier = Modifier,
+    // null = the statement-download flag is off; the row does not exist.
+    statementDownload: StatementDownloadStatus? = null,
+    onDownloadStatement: () -> Unit = {},
 ) {
     when (state) {
         LoanDetailUiState.Loading ->
@@ -59,6 +66,8 @@ fun LoanDetailScreen(
                     loan = state.loan,
                     today = state.today,
                     onPay = onPay,
+                    statementDownload = statementDownload,
+                    onDownloadStatement = onDownloadStatement,
                 )
             }
     }
@@ -69,6 +78,8 @@ private fun DetailContent(
     loan: Loan,
     today: LocalDate,
     onPay: () -> Unit,
+    statementDownload: StatementDownloadStatus?,
+    onDownloadStatement: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Column(
@@ -138,6 +149,66 @@ private fun DetailContent(
                 testTag = "pay_now_button",
                 modifier = Modifier.fillMaxWidth().padding(top = 16.dp),
             )
+        }
+
+        if (statementDownload != null) {
+            StatementDownloadRow(
+                status = statementDownload,
+                onDownload = onDownloadStatement,
+                modifier = Modifier.padding(top = 16.dp),
+            )
+        }
+    }
+}
+
+/**
+ * The download row renders the QUEUE's truth: tap → queued → progress →
+ * saved/failed, straight off WorkInfo. Failed offers the tap again — a new
+ * request record, not a hidden auto-retry.
+ */
+@Composable
+private fun StatementDownloadRow(
+    status: StatementDownloadStatus,
+    onDownload: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
+        modifier = modifier.fillMaxWidth().testTag("statement_download_row"),
+    ) {
+        Column {
+            Text(text = "Statement", style = MaterialTheme.typography.labelMedium)
+            Text(
+                text =
+                    when (status) {
+                        StatementDownloadStatus.NotRequested -> "PDF of this loan's history"
+                        StatementDownloadStatus.Queued -> "Waiting for network…"
+                        is StatementDownloadStatus.Downloading ->
+                            "Downloading ${(status.progress * 100).toInt()}%"
+                        is StatementDownloadStatus.Complete -> "Saved to this device"
+                        is StatementDownloadStatus.Failed -> "Download failed"
+                    },
+                style = MaterialTheme.typography.bodyMedium,
+                modifier = Modifier.testTag("statement_download_status"),
+            )
+        }
+        when (status) {
+            StatementDownloadStatus.NotRequested, is StatementDownloadStatus.Failed ->
+                TextButton(
+                    onClick = onDownload,
+                    modifier = Modifier.testTag("statement_download_button"),
+                ) {
+                    Text(if (status is StatementDownloadStatus.Failed) "Try again" else "Download")
+                }
+            StatementDownloadStatus.Queued, is StatementDownloadStatus.Downloading ->
+                CircularProgressIndicator(modifier = Modifier.size(20.dp))
+            is StatementDownloadStatus.Complete ->
+                Icon(
+                    imageVector = Icons.Filled.CheckCircle,
+                    contentDescription = "Statement downloaded",
+                    tint = MaterialTheme.colorScheme.primary,
+                )
         }
     }
 }

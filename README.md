@@ -34,23 +34,33 @@ Android Keystore. Money is `BigDecimal` only.
   retry-after-timeout with the byte-identical key, session-expiry recovery),
   remote kill switch.
 - **Offline-first** — stale-while-revalidate cache (two-tier: memory over an
-  encrypted file) behind a repository decorator, "Updated Xm ago" freshness
-  UI, persistent outbox drained on connectivity regain
-  (`ConnectivityManager` → `callbackFlow`), on foregrounding, and under
-  **WorkManager** (periodic + expedited, network-constrained — the flagship
-  `// VS-IOS:` divergence: guarantees vs BGTaskScheduler opportunism).
+  encrypted file) behind a repository decorator with ETag revalidation (a
+  304 re-dates the cache without shipping a body or running the serializer),
+  "Updated Xm ago" freshness UI, persistent outbox drained on connectivity
+  regain (`ConnectivityManager` → `callbackFlow`), on foregrounding, and
+  under **WorkManager** (periodic + expedited, network-constrained — the
+  flagship `// VS-IOS:` divergence: guarantees vs BGTaskScheduler
+  opportunism), plus a WorkManager-guaranteed statement-PDF download with
+  WorkInfo-driven progress, flag-gated off by default (`STATEMENT_DOWNLOAD`
+  in the flag inventory).
 - **Security layer** — SPKI certificate pinning with backup-pin rotation
-  runbook, Keystore-backed session (non-exportable AES/GCM keys), biometric
-  gate (`BiometricPrompt`), inactivity timeout, hardened deep-link parsing
-  (fuzz-tested), best-effort root detection (detect-and-signal), one logout
-  sweep for all PII stores.
+  runbook, Keystore-backed session (non-exportable AES/GCM keys) holding an
+  access + refresh token pair with single-flight 401 recovery (one `/token`
+  flight for N concurrent failures, replay with headers intact — wire-tested
+  on recorded requests), biometric gate (`BiometricPrompt`), inactivity
+  timeout, hardened deep-link parsing (fuzz-tested), best-effort root
+  detection (detect-and-signal), one logout sweep for all PII stores, and an
+  OAuth2 + PKCE login path end to end against the bundled mock IdP (Custom
+  Tabs, S256 challenge, state-echo-or-abort callback, single-use codes) —
+  switchable from the debug menu, stub login remains the default.
 - **Modular by Gradle** — eight modules enforce the dependency graph;
   feature modules expose a single `FeatureEntry` each and never import
   siblings; `:domain` is pure Kotlin/JVM; `:app` is a bare composition root.
-- **146 tests, zero real delays** — `runTest` virtual time first (backoff
+- **176 tests, zero real delays** — `runTest` virtual time first (backoff
   schedules *asserted*, not slept), Turbine for flows, injected clocks,
   scriptable hand-written fakes that route through the real ErrorMapper, and
-  MockWebServer integration tests over a real socket.
+  MockWebServer integration tests over a real socket (including the
+  latch-gated single-flight refresh suite).
 - **Engineering hygiene** — GitHub Actions CI (build, all suites, ktlint,
   detekt, secret scan), trunk-based releases with feature flags and snapshot
   manifests, debug tooling compiled out of Release entirely (source-set
@@ -82,7 +92,7 @@ backends. Compiled out of Release entirely.
 **Real networking (optional):**
 
 ```bash
-cd scripts/mock-server && npx json-server db.json --port 3000
+cd scripts/mock-server && npx json-server@0.17.4 db.json --port 3000 --middlewares middleware.js
 ```
 
 then pick "json-server (10.0.2.2:3000)" in the debug menu. `10.0.2.2` is the
@@ -102,16 +112,16 @@ and resume — exactly once — after auth.
 
 ## Test it
 
-146 tests across eight modules, zero real delays (`runTest` virtual time +
+176 tests across eight modules, zero real delays (`runTest` virtual time +
 injected clocks throughout):
 
 ```bash
 ./gradlew :domain:test                        # 10 — money exactness, error taxonomy
-./gradlew :data:testDebugUnitTest             # 66 — mappers, fakes, cache, outbox, MockWebServer
+./gradlew :data:testDebugUnitTest             # 91 — mappers, fakes, cache, outbox, MockWebServer, token refresh, ETag/304, downloads, PKCE
 ./gradlew :feature-kit:testDebugUnitTest      # 14 — formatter, deep-link parsing, dispatcher
 ./gradlew :feature-loans:testDebugUnitTest    # 27 — list VM (pagination, debounce, SWR), form matrix
 ./gradlew :feature-payment:testDebugUnitTest  # 16 — the state machine, key lifecycle
-./gradlew :feature-auth:testDebugUnitTest     #  7 — login, biometric gate flow
+./gradlew :feature-auth:testDebugUnitTest     # 12 — login (stub + OAuth), biometric gate, callback fuzzing
 ./gradlew :feature-support:testDebugUnitTest  #  2 — deep-link handler
 ./gradlew :app:testDebugUnitTest              #  4 — deep-link router / pending destination
 

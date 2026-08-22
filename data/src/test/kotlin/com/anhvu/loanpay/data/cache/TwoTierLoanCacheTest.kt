@@ -45,8 +45,9 @@ class TwoTierLoanCacheTest {
         override suspend fun writeFirstPage(
             page: Page<Loan>,
             storedAt: Instant,
+            etag: String?,
         ) {
-            firstPage = CacheEntry(page, storedAt)
+            firstPage = CacheEntry(page, storedAt, etag)
         }
 
         override suspend fun readLoan(id: LoanId): CacheEntry<Loan>? {
@@ -57,8 +58,20 @@ class TwoTierLoanCacheTest {
         override suspend fun writeLoan(
             loan: Loan,
             storedAt: Instant,
+            etag: String?,
         ) {
-            loans[loan.id] = CacheEntry(loan, storedAt)
+            loans[loan.id] = CacheEntry(loan, storedAt, etag)
+        }
+
+        override suspend fun touchFirstPage(freshAt: Instant) {
+            firstPage = firstPage?.copy(storedAt = freshAt)
+        }
+
+        override suspend fun touchLoan(
+            id: LoanId,
+            freshAt: Instant,
+        ) {
+            loans[id]?.let { loans[id] = it.copy(storedAt = freshAt) }
         }
 
         override suspend fun clear() {
@@ -109,6 +122,20 @@ class TwoTierLoanCacheTest {
             cache.readLoan(LoanId("loan-1"))
 
             assertEquals(1, disk.loanReads)
+        }
+
+    @Test
+    fun `touch re-dates both tiers and keeps the validator`() =
+        runTest {
+            val later = now.plusSeconds(300)
+            cache.writeFirstPage(page, now, etag = "W/\"v1\"")
+
+            cache.touchFirstPage(later)
+
+            val memory = cache.readFirstPage()!!
+            assertEquals(later, memory.storedAt)
+            assertEquals("W/\"v1\"", memory.etag)
+            assertEquals(later, disk.firstPage!!.storedAt)
         }
 
     @Test

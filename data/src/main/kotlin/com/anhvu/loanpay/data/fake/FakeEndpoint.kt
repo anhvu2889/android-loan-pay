@@ -14,5 +14,7 @@ enum class FakeEndpoint {
     SUBMIT_PAYMENT,
     SUBMIT_APPLICATION,
     LOGIN,
+    TOKEN_REFRESH,
     SUPPORT_CALLBACK,
+    STATEMENT,
 }

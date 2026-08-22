@@ -9,9 +9,7 @@ import com.anhvu.loanpay.domain.model.Loan
 import com.anhvu.loanpay.domain.model.LoanId
 import com.anhvu.loanpay.domain.model.LoanStatus
 import com.anhvu.loanpay.domain.model.Page
-import com.anhvu.loanpay.domain.model.PageRequest
 import com.anhvu.loanpay.domain.money.Money
-import com.anhvu.loanpay.domain.repository.LoanRepository
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -41,14 +39,16 @@ class SwrLoanRepositoryTest {
         var firstPage: CacheEntry<Page<Loan>>? = null
         val loans = mutableMapOf<LoanId, CacheEntry<Loan>>()
         var cleared = 0
+        var touches = 0
 
         override suspend fun readFirstPage() = firstPage
 
         override suspend fun writeFirstPage(
             page: Page<Loan>,
             storedAt: Instant,
+            etag: String?,
         ) {
-            firstPage = CacheEntry(page, storedAt)
+            firstPage = CacheEntry(page, storedAt, etag)
         }
 
         override suspend fun readLoan(id: LoanId) = loans[id]
@@ -56,8 +56,22 @@ class SwrLoanRepositoryTest {
         override suspend fun writeLoan(
             loan: Loan,
             storedAt: Instant,
+            etag: String?,
         ) {
-            loans[loan.id] = CacheEntry(loan, storedAt)
+            loans[loan.id] = CacheEntry(loan, storedAt, etag)
+        }
+
+        override suspend fun touchFirstPage(freshAt: Instant) {
+            touches++
+            firstPage = firstPage?.copy(storedAt = freshAt)
+        }
+
+        override suspend fun touchLoan(
+            id: LoanId,
+            freshAt: Instant,
+        ) {
+            touches++
+            loans[id]?.let { loans[id] = it.copy(storedAt = freshAt) }
         }
 
         override suspend fun clear() {
@@ -67,21 +81,34 @@ class SwrLoanRepositoryTest {
         }
     }
 
-    private class ScriptedNetwork : LoanRepository {
+    /**
+     * The conditional read seam, scripted: [matchEtag] is the validator the
+     * "server" currently honors — presenting it earns a NotModified, anything
+     * else ships [page] tagged with [servedEtag].
+     */
+    private class ScriptedNetwork : ConditionalLoanReads {
         var page: Page<Loan>? = null
         var failWith: DomainError? = null
+        var matchEtag: String? = null
+        var servedEtag: String? = null
+        val receivedValidators = mutableListOf<String?>()
 
-        override suspend fun loans(page: PageRequest): Page<Loan> {
+        override suspend fun firstPage(ifNoneMatch: String?): ConditionalResult<Page<Loan>> {
             failWith?.let { throw it }
-            return requireNotNull(this.page)
+            receivedValidators += ifNoneMatch
+            if (matchEtag != null && ifNoneMatch == matchEtag) return ConditionalResult.NotModified
+            return ConditionalResult.Changed(requireNotNull(page), servedEtag)
         }
 
-        override suspend fun loan(id: LoanId): Loan {
+        override suspend fun loan(
+            id: LoanId,
+            ifNoneMatch: String?,
+        ): ConditionalResult<Loan> {
             failWith?.let { throw it }
-            return requireNotNull(page).items.first { it.id == id }
+            receivedValidators += ifNoneMatch
+            if (matchEtag != null && ifNoneMatch == matchEtag) return ConditionalResult.NotModified
+            return ConditionalResult.Changed(requireNotNull(page).items.first { it.id == id }, servedEtag)
         }
-
-        override suspend fun search(query: String) = emptyList<Loan>()
     }
 
     private object SilentLogger : AppLogger {
@@ -194,6 +221,59 @@ class SwrLoanRepositoryTest {
                 assertEquals(Origin.Network, awaitItem().origin)
                 awaitComplete()
             }
+        }
+
+    // The conditional-GET contract: 304 re-dates, a changed validator
+    // re-ships, no validator degrades to a plain fetch.
+
+    @Test
+    fun `a 304 advances freshness without a second emission`() =
+        runTest {
+            cache.firstPage = CacheEntry(cachedPage, now.minusSeconds(600), etag = "W/\"v1\"")
+            network.matchEtag = "W/\"v1\""
+
+            swr.firstPage().test {
+                // One emission only: the cached value IS current — the 304
+                // confirmed it, and nothing new was shipped or re-decoded.
+                assertTrue(awaitItem().origin is Origin.Cache)
+                awaitComplete()
+            }
+            assertEquals(listOf<String?>("W/\"v1\""), network.receivedValidators)
+            assertEquals(1, cache.touches)
+            assertEquals(now, cache.firstPage!!.storedAt)
+            assertEquals("W/\"v1\"", cache.firstPage!!.etag)
+        }
+
+    @Test
+    fun `a changed validator invalidates and re-emits`() =
+        runTest {
+            cache.firstPage = CacheEntry(cachedPage, now.minusSeconds(600), etag = "W/\"v1\"")
+            network.matchEtag = "W/\"v2\"" // the server has moved on
+            network.page = freshPage
+            network.servedEtag = "W/\"v2\""
+
+            swr.firstPage().test {
+                assertTrue(awaitItem().origin is Origin.Cache)
+                assertEquals(Origin.Network, awaitItem().origin)
+                awaitComplete()
+            }
+            assertEquals("W/\"v2\"", cache.firstPage!!.etag)
+            assertEquals(0, cache.touches)
+        }
+
+    @Test
+    fun `a validator-less entry degrades to a plain fetch`() =
+        runTest {
+            cache.firstPage = CacheEntry(cachedPage, now.minusSeconds(600), etag = null)
+            network.page = freshPage
+
+            swr.firstPage().test {
+                assertTrue(awaitItem().origin is Origin.Cache)
+                assertEquals(Origin.Network, awaitItem().origin)
+                awaitComplete()
+            }
+            // No validator was offered — the fetch was unconditional.
+            assertEquals(listOf<String?>(null), network.receivedValidators)
         }
 
     @Test

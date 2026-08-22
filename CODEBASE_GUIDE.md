@@ -45,11 +45,49 @@ SWR is a decorator over the repository interface; network path, fake and
 environment switch sit under it unchanged. Without it: cache logic smears
 into every repository method and every test doubles in size.
 
+**Revalidate, don't re-ship.** the 304 path in `SwrLoanRepository` +
+`ConditionalLoanReads`
+The cached entry's ETag rides as If-None-Match; a 304 advances freshness
+with no body on the wire and the serializer never running (proven by a
+counting-converter spy). Without it: every foreground refetch re-ships an
+unchanged loan book — paid for in radio, battery and decode time on
+exactly the low-end devices this app targets.
+> "The SWR decorator saves the user from blank screens; the conditional GET
+> saves the radio and the serializer from re-shipping what the encrypted
+> cache already holds."
+
 **The queue owns its retry state.** `data/outbox/PersistentOutbox.kt` +
 `OutboxWorker`
 The worker always returns success; attempts/backoff/FAILED live in the
 queue. Without it: WorkManager's backoff fights the queue's, and an
 operation can retry forever or never.
+
+**Downloads ride the queue; the record owns the retries.**
+`data/download/StatementDownloadWorker.kt` + `StatementDownloader`
+The statement PDF streams to a temp file and promotes atomically; the
+worker ALWAYS returns success and attempts/outcome live in
+`StatementDownloadRecords` — the outbox's queue-owns-retry-state rule,
+applied to reads. Without it: a download dying with the process — or
+WorkManager's backoff and the app's retry logic fighting over the same
+failure.
+
+**One refresh, many replays.** `data/remote/TokenRefreshAuthenticator.kt`
+A 401 gets ONE bounded recovery: single-flight refresh behind a Mutex with
+a double-checked token read (waiters re-read the session and replay without
+a second refresh), give-up once `priorResponse` shows a replay already
+happened, and a REJECTED refresh runs the one logout sweep. Without it: a
+thundering herd of refreshes on wake — every in-flight request minting its
+own token, the last write winning, the rest instantly stale.
+> "N concurrent 401s → 1 refresh, N replays, 0 refresh loops; the legacy
+> teardown is byte-for-byte the failure case, not a removed behavior."
+
+**A stolen code must be worthless.** `data/oauth/PkcePair.kt` +
+`OAuthFlowCoordinator`
+PKCE S256 (challenge = BASE64URL(SHA256(verifier))), verifier never leaves
+the process until the direct token exchange, state echo required, mismatch
+ABORTS the pending flow, codes single-use. Without it: the OAuth redirect
+rides a custom scheme any app on the device can claim — an intercepted
+code would be a full session.
 
 ## Feature layer
 
@@ -111,6 +149,10 @@ one flipped boolean ships failure knobs to production.
 | Add a screen to an existing feature | that feature's `FeatureEntry` + a route in its routes file |
 | Add a whole feature | recipe in the final report; contracts in `feature-kit/contracts/` |
 | Add an error case | `DomainError` → `ErrorMapper` → exhaustive `when`s light up |
+| Understand 401 recovery / token refresh | `TokenRefreshAuthenticator` + its MockWebServer suite |
+| Understand cache revalidation (ETag/304) | `ConditionalLoanReads` → the 304 branch in `SwrLoanRepository` |
+| Add a background transfer | `StatementDownloadWorker` (queue-owned retry state) + `WorkManagerStatementDownloads` (WorkInfo → status) |
+| Understand the OAuth/PKCE login | `OAuthFlowCoordinator` (begin/complete) → `OAuthCallbackHandler` (hardened redirect) → `LoginModeSection` (debug switch) |
 | Add a flag | `FeatureFlag` enum (owner/purpose/removal required) — debug menu picks it up automatically |
 | Add an analytics event | `AnalyticsEvent` sealed set → `ConsoleAnalytics` when forces serialization |
 | Break an endpoint in a demo | debug FAB → Fake backend → per-endpoint knob |

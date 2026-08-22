@@ -31,9 +31,10 @@ class TwoTierLoanCache(
     override suspend fun writeFirstPage(
         page: Page<Loan>,
         storedAt: Instant,
+        etag: String?,
     ) {
-        memoryFirstPage = CacheEntry(page, storedAt)
-        persistent.writeFirstPage(page, storedAt)
+        memoryFirstPage = CacheEntry(page, storedAt, etag)
+        persistent.writeFirstPage(page, storedAt, etag)
     }
 
     override suspend fun readLoan(id: LoanId): CacheEntry<Loan>? {
@@ -44,9 +45,23 @@ class TwoTierLoanCache(
     override suspend fun writeLoan(
         loan: Loan,
         storedAt: Instant,
+        etag: String?,
     ) {
-        memoryLoans[loan.id] = CacheEntry(loan, storedAt)
-        persistent.writeLoan(loan, storedAt)
+        memoryLoans[loan.id] = CacheEntry(loan, storedAt, etag)
+        persistent.writeLoan(loan, storedAt, etag)
+    }
+
+    override suspend fun touchFirstPage(freshAt: Instant) {
+        memoryFirstPage = memoryFirstPage?.copy(storedAt = freshAt)
+        persistent.touchFirstPage(freshAt)
+    }
+
+    override suspend fun touchLoan(
+        id: LoanId,
+        freshAt: Instant,
+    ) {
+        memoryLoans[id]?.let { memoryLoans[id] = it.copy(storedAt = freshAt) }
+        persistent.touchLoan(id, freshAt)
     }
 
     override suspend fun clear() {

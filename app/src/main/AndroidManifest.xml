@@ -30,7 +30,8 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
             <!-- loanpay://loans/<id>, loanpay://payment/<loanId>/methods,
-                 loanpay://support/callback/<topic>. The dispatcher validates
+                 loanpay://support/callback/<topic>, and the OAuth redirect
+                 loanpay://oauth/callback?code&state. The dispatcher validates
                  everything after the scheme; the filter only claims it. -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />

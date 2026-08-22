@@ -52,6 +52,7 @@ class DeepLinkRouter
                         logger.debug(LogCategory.UI, "deep link parked until auth")
                         pendingDestinations.set(result.intent.route)
                     }
+                DeepLinkResult.Consumed -> Unit
                 DeepLinkResult.NotRecognized -> Unit
             }
         }

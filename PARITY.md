@@ -30,15 +30,18 @@ Legend: **SAME** = same concept, idiomatic spelling differs.
 | Listener → stream bridge | `AsyncStream` over NWPathMonitor | `callbackFlow` over NetworkCallback (`AndroidConnectivityMonitor`) | SAME |
 | Cold→hot bridging | `@Observable` is hot by default | `stateIn(WhileSubscribed)` (`AppSessionViewModel`) | DIVERGENT — Kotlin makes the sharing policy an explicit, tunable argument |
 | Cancellation etiquette | don't catch `CancellationError` broadly | rethrow `CancellationException` unmapped (`MappingCall.kt`) | SAME — both punish the same mistake with zombie work |
+| Single-flight token refresh | hand-built actor: waiters JOIN the in-flight refresh task, then each replays its own request by hand | `okhttp3.Authenticator` + `Mutex` with a double-checked token re-read (`TokenRefreshAuthenticator`) | DIVERGENT — the platform ships the replay machinery: OkHttp re-sends the original request with headers intact and `priorResponse` chained as the loop guard; the twin hand-builds both the joining and the replay |
 
 ## Background & persistence
 
 | Construct | iOS | Android | Verdict |
 |---|---|---|---|
 | Background sync | `BGTaskScheduler` — the app REQUESTS, the OS grants opportunistically | `WorkManager` — constraints + GUARANTEED execution (`OutboxWorker`) | **DIVERGENT — the flagship.** Guarantee vs opportunity reshapes the design: Android's scheduled drain is the primary path; iOS must treat foreground drains as primary |
+| Statement download | background `URLSession` + delegate — the app is relaunched into a delegate callback and must choreograph its own resurrection to finish the transfer | `StatementDownloadWorker` — WorkManager guarantees execution; progress/terminal state via WorkInfo | DIVERGENT — extends the flagship row: with the wake-up guaranteed, Android's design point moves from "who wakes us" to "who owns retry state" (the request record, per the queue-owns-retry-state rule); iOS spends its design budget on the wake-up itself |
 | Secret storage | Keychain (`ThisDeviceOnly`) | Keystore key + own ciphertext file (`KeystoreCipher`, `KeystoreSessionStore`) | DIVERGENT — Keychain is storage+crypto in one API; Android splits keys (Keystore) from storage (yours) |
 | Auth-bound keys | Keychain access control (`biometryCurrentSet`) | `setUserAuthenticationRequired` (deliberately NOT set — session-level gate instead, see SECURITY.md) | SAME concept — both twins chose the session-level gate |
 | File-at-rest protection | FileProtection classes (OS encrypts by lock state) | app-managed AES/GCM via Keystore (`FileLoanCache`) | DIVERGENT — iOS ties file crypto to device lock automatically; Android hands you a key and a decision |
+| Conditional GET revalidation | hand-rolled ETag/If-None-Match beside the protected cache | hand-rolled ETag/If-None-Match beside the encrypted cache (`ConditionalLoanReads`, the 304 path in `SwrLoanRepository`) | SAME by choice — both platforms ship a transparent HTTP cache (URLCache / OkHttp Cache) that writes its own plaintext files; both twins hand-roll the validator so the mechanism stays visible and the cached loan book stays under their own encryption |
 | App-switcher privacy | `scenePhase` + `privacySensitive` redaction | `FLAG_SECURE` on pause (`MainActivity`) | DIVERGENT — iOS REDACTS content (per-view opt-in, keeps context); Android BLANKS the window (coarse, cannot miss a view) |
 
 ## Navigation
@@ -67,3 +70,4 @@ Legend: **SAME** = same concept, idiomatic spelling differs.
 | Manual pagination | hand-rolled (no platform lib chosen) | hand-rolled, `// VS-IOS:` notes Paging3 as the platform library (`Page.kt`) | SAME by choice — Android deliberately skips Paging3 so the mechanism stays visible |
 | Value-type ids | one-field struct | `@JvmInline value class` (`LoanId`) | SAME — both erase at runtime |
 | Reduced motion | `UIAccessibility.isReduceMotionEnabled` | animator duration scale (`rememberReducedMotion`) | SAME concept, different system signal |
+| OAuth login surface | `ASWebAuthenticationSession` — browser sheet with the callback URL built into the API | Custom Tabs (`androidx.browser`) + the hardened `loanpay://oauth/callback` deep link (`AuthFeatureEntry`, `OAuthCallbackHandler`) | SAME concept — one browser hand-off, PKCE + state echo on both; the seam differs: iOS gets the callback as a completion handler, Android receives it as one more deep link under the same validation discipline |

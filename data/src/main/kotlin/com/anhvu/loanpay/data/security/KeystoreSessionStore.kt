@@ -35,12 +35,27 @@ class KeystoreSessionStore
 
         override suspend fun save(token: SessionToken) {
             val encrypted = cipher.encrypt(token.value.encodeToByteArray())
-            prefs
-                .edit()
-                .putString(KEY_IV, Base64.encodeToString(encrypted.iv, Base64.NO_WRAP))
-                .putString(KEY_CIPHERTEXT, Base64.encodeToString(encrypted.ciphertext, Base64.NO_WRAP))
-                .putLong(KEY_EXPIRES_AT, token.expiresAt.toEpochMilli())
-                .apply()
+            // FINTECH: the refresh token can mint whole sessions, so it gets
+            // the same at-rest treatment as the access token — its own IV,
+            // same non-exportable Keystore key.
+            val encryptedRefresh = token.refreshValue?.let { cipher.encrypt(it.encodeToByteArray()) }
+            val editor =
+                prefs
+                    .edit()
+                    .putString(KEY_IV, Base64.encodeToString(encrypted.iv, Base64.NO_WRAP))
+                    .putString(KEY_CIPHERTEXT, Base64.encodeToString(encrypted.ciphertext, Base64.NO_WRAP))
+                    .putLong(KEY_EXPIRES_AT, token.expiresAt.toEpochMilli())
+            if (encryptedRefresh != null) {
+                editor
+                    .putString(KEY_REFRESH_IV, Base64.encodeToString(encryptedRefresh.iv, Base64.NO_WRAP))
+                    .putString(
+                        KEY_REFRESH_CIPHERTEXT,
+                        Base64.encodeToString(encryptedRefresh.ciphertext, Base64.NO_WRAP),
+                    )
+            } else {
+                editor.remove(KEY_REFRESH_IV).remove(KEY_REFRESH_CIPHERTEXT)
+            }
+            editor.apply()
             tokenFlow.value = token
         }
 
@@ -70,8 +85,28 @@ class KeystoreSessionStore
                             ciphertext = Base64.decode(ciphertext, Base64.NO_WRAP),
                         ),
                     )
-                SessionToken(value = plaintext.decodeToString(), expiresAt = Instant.ofEpochMilli(expiresAt))
+                SessionToken(
+                    value = plaintext.decodeToString(),
+                    expiresAt = Instant.ofEpochMilli(expiresAt),
+                    refreshValue = readRefreshValue(),
+                )
             }.getOrNull() // An undecryptable token (key rotated, backup restore) is just "logged out".
+        }
+
+        private fun readRefreshValue(): String? {
+            val iv = prefs.getString(KEY_REFRESH_IV, null) ?: return null
+            val ciphertext = prefs.getString(KEY_REFRESH_CIPHERTEXT, null) ?: return null
+            // An undecryptable refresh token degrades to "no recovery path" —
+            // the access token still works until it expires.
+            return runCatching {
+                cipher
+                    .decrypt(
+                        EncryptedPayload(
+                            iv = Base64.decode(iv, Base64.NO_WRAP),
+                            ciphertext = Base64.decode(ciphertext, Base64.NO_WRAP),
+                        ),
+                    ).decodeToString()
+            }.getOrNull()
         }
 
         private companion object {
@@ -79,5 +114,7 @@ class KeystoreSessionStore
             const val KEY_IV = "token_iv"
             const val KEY_CIPHERTEXT = "token_ciphertext"
             const val KEY_EXPIRES_AT = "token_expires_at"
+            const val KEY_REFRESH_IV = "refresh_token_iv"
+            const val KEY_REFRESH_CIPHERTEXT = "refresh_token_ciphertext"
         }
     }

@@ -20,6 +20,15 @@ enum class FeatureFlag(
         removal = "Remove once search CTR is validated in production.",
     ),
 
+    /** Ships dark: the row appears only where the flag is flipped on. */
+    STATEMENT_DOWNLOAD(
+        key = "statement_download_enabled",
+        defaultValue = false,
+        owner = "loans-team",
+        purpose = "Gates the loan-statement PDF download while the delivery pipeline is validated.",
+        removal = "Remove once statement delivery is validated in production and the row is permanent.",
+    ),
+
     /**
      * FINTECH: the payments kill switch. Flags that can stop money movement
      * default OFF-able at runtime — when a payment provider incident starts,
